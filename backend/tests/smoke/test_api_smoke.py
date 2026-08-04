@@ -33,6 +33,7 @@ import pytest
 
 from forgeml.application.identity.services import ApiKeyAdministration
 from forgeml.core.config import load_settings
+from forgeml.domain.identity.models import Role
 from forgeml.infrastructure.database.provider import DatabaseProvider
 from tests.integration.api.conftest import database_url
 
@@ -145,7 +146,9 @@ def _smoke_credential() -> str:
     )
     provider = DatabaseProvider(settings)
     try:
-        return ApiKeyAdministration(provider.unit_of_work).create(name="smoke")
+        return ApiKeyAdministration(provider.unit_of_work).create(
+            name="smoke", role=Role.ADMIN
+        )
     finally:
         provider.dispose()
 

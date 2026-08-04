@@ -231,24 +231,103 @@ def test_the_principal_context_is_read_only_inside_the_api_layer() -> None:
     assert readers == {"api/authentication.py"}
 
 
-def test_no_authorization_check_has_appeared_yet() -> None:
-    """Epic 1 is authentication only; authorization is Epic 2 (ADR-019).
+#: The authorization guard's own definition. It takes a principal and does not
+#: call itself, which is the one correct exception to the rule below.
+GUARD = SOURCE / "application" / "identity" / "authorization.py"
 
-    Scanned as declared names rather than as text, so prose about file
-    permissions or an ADR reference in a docstring does not trip it. A real
-    permission check would arrive as a function or a class, and it would arrive
-    without the model ADR-019 says it needs -- becoming the thing Epic 2 has to
-    stay compatible with instead of designing freely.
+
+def _required_principal(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Whether this function takes a principal it must authorize.
+
+    `Principal` means a caller to check. `Principal | None` means attribution
+    only -- the private helpers that re-emit an audit event during crash
+    recovery, where there is no caller left to authorize.
     """
 
-    marker_words = ("permission", "authorize", "authorization", "allowed", "role")
-    declared: set[str] = set()
-    for path in SOURCE.rglob("*.py"):
+    arguments = node.args
+    return any(
+        argument.arg == "principal"
+        and isinstance(argument.annotation, ast.Name)
+        and argument.annotation.id == "Principal"
+        for argument in [
+            *arguments.posonlyargs,
+            *arguments.args,
+            *arguments.kwonlyargs,
+        ]
+    )
+
+
+def test_every_use_case_taking_a_principal_authorizes_it() -> None:
+    """ADR-027, enforced rather than reviewed.
+
+    Epic 1 shipped a test asserting no authorization logic existed yet. This is
+    its inverse and the reason that one was worth writing: the moment
+    authorization arrived, the guard became "every use case that receives a
+    caller must decide about them". A use case added without a check fails the
+    build instead of shipping open.
+    """
+
+    unguarded: set[str] = set()
+    for path in (SOURCE / "application").rglob("*.py"):
+        if path == GUARD:
+            continue  # the guard itself takes a principal and *is* the check
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-                name = node.name.lower()
-                if any(word in name for word in marker_words):
-                    declared.add(f"{path.relative_to(SOURCE).as_posix()}:{node.name}")
+            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            if not _required_principal(node):
+                continue
+            calls = {
+                child.func.id
+                for child in ast.walk(node)
+                if isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
+            }
+            if "authorize" not in calls:
+                unguarded.add(f"{path.relative_to(SOURCE).as_posix()}:{node.name}")
 
-    assert declared == set()
+    assert unguarded == set()
+
+
+def test_authorization_happens_before_the_repository_is_touched() -> None:
+    """ADR-027: the check needs no resource, so it runs before the lookup.
+
+    Checking after a lookup would leak whether the named thing exists to a
+    caller who is about to be refused, and would pay for a query nobody is
+    allowed to see the result of.
+    """
+
+    late: set[str] = set()
+    for path in (SOURCE / "application").rglob("*.py"):
+        if path == GUARD:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            if not _required_principal(node):
+                continue
+            guarded_at = min(
+                (
+                    child.lineno
+                    for child in ast.walk(node)
+                    if isinstance(child, ast.Call)
+                    and isinstance(child.func, ast.Name)
+                    and child.func.id == "authorize"
+                ),
+                default=None,
+            )
+            touched_at = min(
+                (
+                    child.lineno
+                    for child in ast.walk(node)
+                    if isinstance(child, ast.Attribute)
+                    and child.attr == "_unit_of_work"
+                ),
+                default=None,
+            )
+            if guarded_at is None:
+                continue  # the previous test owns this failure
+            if touched_at is not None and touched_at < guarded_at:
+                late.add(f"{path.relative_to(SOURCE).as_posix()}:{node.name}")
+
+    assert late == set()

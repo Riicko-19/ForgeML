@@ -465,7 +465,7 @@ def test_reconcile_fails_the_operation_when_docker_is_unavailable(
     service: DeploymentServices, runtime: FakeRuntimeManager
 ) -> None:
     runtime.available = False
-    operation = service.reconciliation.reconcile("rec-1", CORR)
+    operation = service.reconciliation.reconcile("rec-1", CORR, TEST_PRINCIPAL)
     assert operation.state is OperationState.FAILED
     assert operation.failure is not None
     assert operation.failure.code == "runtime_unavailable"
@@ -511,7 +511,7 @@ def test_reconcile_reports_a_healthy_known_runtime_as_clean(
     ).id
     _deploy(service, deployment_id, package_id, "k1")
 
-    operation = service.reconciliation.reconcile("rec-1", CORR)
+    operation = service.reconciliation.reconcile("rec-1", CORR, TEST_PRINCIPAL)
 
     assert operation.state is OperationState.SUCCEEDED
     assert operation.result == {"observed": "1", "mismatches": "0"}
@@ -527,7 +527,7 @@ def test_reconcile_flags_an_unhealthy_runtime(
     ).id
     _deploy(service, deployment_id, package_id, "k1")
 
-    operation = service.reconciliation.reconcile("rec-1", CORR)
+    operation = service.reconciliation.reconcile("rec-1", CORR, TEST_PRINCIPAL)
 
     assert operation.result is not None
     assert operation.result["mismatches"] == "1"
@@ -539,7 +539,7 @@ def test_reconcile_flags_an_unknown_runtime(
     # A container the runtime reports but the database has never heard of.
     runtime.start(uuid4(), runtime.build(uuid4(), _context(), "a" * 64, POLICY), POLICY)
 
-    operation = service.reconciliation.reconcile("rec-1", CORR)
+    operation = service.reconciliation.reconcile("rec-1", CORR, TEST_PRINCIPAL)
 
     assert operation.result is not None
     assert operation.result["mismatches"] == "1"

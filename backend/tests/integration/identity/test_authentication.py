@@ -12,7 +12,7 @@ import pytest
 
 from forgeml.application.identity.services import ApiKeyAdministration, ApiKeyVerifier
 from forgeml.domain.identity import credentials
-from forgeml.domain.identity.models import ActorType, AuthenticationMethod
+from forgeml.domain.identity.models import ActorType, AuthenticationMethod, Role
 from tests.fakes import InMemoryUnitOfWork
 
 NOW = datetime(2026, 7, 18, 12, 0, tzinfo=UTC)
@@ -32,7 +32,7 @@ def _verifier(uow: InMemoryUnitOfWork, now: datetime = NOW) -> ApiKeyVerifier:
 
 
 def test_a_valid_key_authenticates_as_an_operator(uow: InMemoryUnitOfWork) -> None:
-    token = _admin(uow).create(name="ci")
+    token = _admin(uow).create(name="ci", role=Role.ADMIN)
 
     context = _verifier(uow).verify(token)
 
@@ -54,7 +54,7 @@ def test_a_valid_key_authenticates_as_an_operator(uow: InMemoryUnitOfWork) -> No
 def test_an_unusable_credential_authenticates_nothing(
     uow: InMemoryUnitOfWork, presented: str
 ) -> None:
-    _admin(uow).create(name="ci")
+    _admin(uow).create(name="ci", role=Role.ADMIN)
 
     assert _verifier(uow).verify(presented) is None
 
@@ -62,7 +62,7 @@ def test_an_unusable_credential_authenticates_nothing(
 def test_the_right_key_id_with_the_wrong_secret_is_refused(
     uow: InMemoryUnitOfWork,
 ) -> None:
-    token = _admin(uow).create(name="ci")
+    token = _admin(uow).create(name="ci", role=Role.ADMIN)
     key_id = token.split("_")[1]
 
     assert _verifier(uow).verify(f"forge_{key_id}_wrong-secret") is None
@@ -71,7 +71,7 @@ def test_the_right_key_id_with_the_wrong_secret_is_refused(
 def test_a_revoked_key_stops_working_immediately(uow: InMemoryUnitOfWork) -> None:
     """No cache, no grace period: revocation takes effect on the next request."""
 
-    token = _admin(uow).create(name="ci")
+    token = _admin(uow).create(name="ci", role=Role.ADMIN)
     assert _verifier(uow).verify(token) is not None
 
     _admin(uow).revoke(token.split("_")[1])
@@ -80,7 +80,7 @@ def test_a_revoked_key_stops_working_immediately(uow: InMemoryUnitOfWork) -> Non
 
 
 def test_an_expired_key_is_refused(uow: InMemoryUnitOfWork) -> None:
-    token = _admin(uow).create(name="ci", expires_in_days=1)
+    token = _admin(uow).create(name="ci", role=Role.ADMIN, expires_in_days=1)
 
     assert _verifier(uow, NOW).verify(token) is not None
     assert _verifier(uow, NOW + timedelta(days=2)).verify(token) is None
@@ -96,9 +96,9 @@ def test_every_failure_is_indistinguishable_to_the_caller(
     enumeration oracle.
     """
 
-    live = _admin(uow).create(name="live")
-    revoked = _admin(uow).create(name="revoked")
-    expired = _admin(uow).create(name="expired", expires_in_days=1)
+    live = _admin(uow).create(name="live", role=Role.ADMIN)
+    revoked = _admin(uow).create(name="revoked", role=Role.ADMIN)
+    expired = _admin(uow).create(name="expired", role=Role.ADMIN, expires_in_days=1)
     _admin(uow).revoke(revoked.split("_")[1])
     later = NOW + timedelta(days=2)
 
@@ -120,7 +120,7 @@ def test_the_presented_secret_never_reaches_the_log(
 ) -> None:
     """ADR-025: only key_id is loggable, and it is not secret by construction."""
 
-    token = _admin(uow).create(name="ci")
+    token = _admin(uow).create(name="ci", role=Role.ADMIN)
     key_id, secret = token.split("_")[1], token.split("_", 2)[2]
 
     with caplog.at_level("DEBUG"):
@@ -144,7 +144,7 @@ def test_the_presented_secret_never_reaches_the_log(
 
 
 def test_use_is_recorded_for_compromise_review(uow: InMemoryUnitOfWork) -> None:
-    token = _admin(uow).create(name="ci")
+    token = _admin(uow).create(name="ci", role=Role.ADMIN)
     used_at = NOW + timedelta(hours=3)
 
     _verifier(uow, used_at).verify(token)
@@ -159,7 +159,7 @@ def test_authentication_survives_a_failure_to_record_use(
 ) -> None:
     """Bookkeeping must not be able to reject a valid credential."""
 
-    token = _admin(uow).create(name="ci")
+    token = _admin(uow).create(name="ci", role=Role.ADMIN)
     verifier = _verifier(uow)
 
     def explode(*_: object, **__: object) -> None:
@@ -172,7 +172,7 @@ def test_authentication_survives_a_failure_to_record_use(
 
 
 def test_creating_a_key_stores_only_a_digest(uow: InMemoryUnitOfWork) -> None:
-    token = _admin(uow).create(name="ci")
+    token = _admin(uow).create(name="ci", role=Role.ADMIN)
     secret = token.split("_", 2)[2]
 
     with uow:
@@ -192,7 +192,7 @@ def test_revoking_an_unknown_key_is_an_error(uow: InMemoryUnitOfWork) -> None:
 def test_revocation_keeps_the_first_timestamp(uow: InMemoryUnitOfWork) -> None:
     """The first revocation is the one the incident timeline needs."""
 
-    token = _admin(uow).create(name="ci")
+    token = _admin(uow).create(name="ci", role=Role.ADMIN)
     key_id = token.split("_")[1]
 
     _admin(uow, NOW).revoke(key_id)

@@ -48,7 +48,7 @@ def database_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_create_prints_a_usable_token_exactly_once(
     clean_keys: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert main(["create", "--name", "ci-pipeline"]) == 0
+    assert main(["create", "--role", "admin", "--name", "ci-pipeline"]) == 0
 
     printed = capsys.readouterr().out
     token = next(word for word in printed.split() if word.startswith("forge_"))
@@ -68,7 +68,7 @@ def test_a_created_key_authenticates(
     from forgeml.core.config import load_settings
     from forgeml.infrastructure.database.provider import DatabaseProvider
 
-    main(["create", "--name", "ci"])
+    main(["create", "--role", "admin", "--name", "ci"])
     token = next(
         word for word in capsys.readouterr().out.split() if word.startswith("forge_")
     )
@@ -88,7 +88,7 @@ def test_the_secret_is_not_recoverable_from_the_database(
 ) -> None:
     """ADR-026: only a digest is stored, so a dump yields nothing usable."""
 
-    main(["create", "--name", "ci"])
+    main(["create", "--role", "admin", "--name", "ci"])
     token = next(
         word for word in capsys.readouterr().out.split() if word.startswith("forge_")
     )
@@ -105,7 +105,7 @@ def test_the_secret_is_not_recoverable_from_the_database(
 def test_list_shows_keys_without_secrets(
     clean_keys: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    main(["create", "--name", "alpha"])
+    main(["create", "--role", "admin", "--name", "alpha"])
     token = next(
         word for word in capsys.readouterr().out.split() if word.startswith("forge_")
     )
@@ -133,7 +133,7 @@ def test_revoke_stops_the_key_working(
     from forgeml.core.config import load_settings
     from forgeml.infrastructure.database.provider import DatabaseProvider
 
-    main(["create", "--name", "ci"])
+    main(["create", "--role", "admin", "--name", "ci"])
     token = next(
         word for word in capsys.readouterr().out.split() if word.startswith("forge_")
     )
@@ -167,7 +167,12 @@ def test_revoking_an_unknown_key_fails_without_a_traceback(
 def test_an_expiring_key_can_be_created(
     clean_keys: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert main(["create", "--name", "temporary", "--expires-days", "7"]) == 0
+    assert (
+        main(
+            ["create", "--role", "admin", "--name", "temporary", "--expires-days", "7"]
+        )
+        == 0
+    )
 
     assert "temporary" in capsys.readouterr().out
 

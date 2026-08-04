@@ -113,7 +113,7 @@ def test_prediction_reaches_the_active_runtime(
     routing, deployments, uow, _runtime, gateway = env
     name = _active_deployment(deployments, uow)
 
-    result = routing.predict(name, {"value": 21.0}, CORR)
+    result = routing.predict(name, {"value": 21.0}, CORR, TEST_PRINCIPAL)
 
     assert result == {"score": 2.0}
     # The client's payload was forwarded to the resolved internal endpoint.
@@ -139,7 +139,7 @@ def test_no_active_version_is_unavailable(
     # Deployed but never activated: nothing to route to.
 
     with pytest.raises(AppError) as caught:
-        routing.predict("scorer", {"value": 1.0}, CORR)
+        routing.predict("scorer", {"value": 1.0}, CORR, TEST_PRINCIPAL)
     assert caught.value.category is ErrorCategory.DEPENDENCY_UNAVAILABLE
     assert caught.value.code == "deployment_unavailable"
 
@@ -155,7 +155,7 @@ def test_unknown_deployment_is_unavailable(
 ) -> None:
     routing, *_ = env
     with pytest.raises(AppError) as caught:
-        routing.predict("ghost", {"value": 1.0}, CORR)
+        routing.predict("ghost", {"value": 1.0}, CORR, TEST_PRINCIPAL)
     assert caught.value.code == "deployment_unavailable"
 
 
@@ -172,7 +172,9 @@ def test_invalid_input_is_rejected_before_forwarding(
     name = _active_deployment(deployments, uow)
 
     with pytest.raises(AppError) as caught:
-        routing.predict(name, {"wrong": 1}, CORR)  # missing required "value"
+        routing.predict(
+            name, {"wrong": 1}, CORR, TEST_PRINCIPAL
+        )  # missing required "value"
     assert caught.value.category is ErrorCategory.VALIDATION
     assert caught.value.code == "prediction_input_invalid"
     assert gateway.calls == []  # never forwarded
@@ -200,7 +202,7 @@ def test_unhealthy_runtime_is_unavailable(
     )
 
     with pytest.raises(AppError) as caught:
-        routing.predict(name, {"value": 1.0}, CORR)
+        routing.predict(name, {"value": 1.0}, CORR, TEST_PRINCIPAL)
     assert caught.value.code == "deployment_unavailable"
 
 
@@ -218,7 +220,7 @@ def test_runtime_unavailable_is_unavailable(
     runtime.available = False
 
     with pytest.raises(AppError) as caught:
-        routing.predict(name, {"value": 1.0}, CORR)
+        routing.predict(name, {"value": 1.0}, CORR, TEST_PRINCIPAL)
     assert caught.value.code == "deployment_unavailable"
 
 
@@ -236,7 +238,7 @@ def test_unreachable_runtime_maps_to_unavailable(
     gateway.error = PredictionUnavailable("connection refused")
 
     with pytest.raises(AppError) as caught:
-        routing.predict(name, {"value": 1.0}, CORR)
+        routing.predict(name, {"value": 1.0}, CORR, TEST_PRINCIPAL)
     assert caught.value.code == "deployment_unavailable"
 
 
@@ -254,7 +256,7 @@ def test_runtime_error_maps_to_prediction_runtime_failed(
     gateway.error = PredictionUpstreamError("model crashed")
 
     with pytest.raises(AppError) as caught:
-        routing.predict(name, {"value": 1.0}, CORR)
+        routing.predict(name, {"value": 1.0}, CORR, TEST_PRINCIPAL)
     assert caught.value.category is ErrorCategory.UPSTREAM_FAILURE
     assert caught.value.code == "prediction_runtime_failed"
 
@@ -273,7 +275,7 @@ def test_output_that_violates_the_schema_is_a_runtime_failure(
     gateway.response = {"result": {"not_a_score": True}}
 
     with pytest.raises(AppError) as caught:
-        routing.predict(name, {"value": 1.0}, CORR)
+        routing.predict(name, {"value": 1.0}, CORR, TEST_PRINCIPAL)
     assert caught.value.code == "prediction_runtime_failed"
 
 
@@ -291,5 +293,5 @@ def test_missing_result_envelope_is_a_runtime_failure(
     gateway.response = {"error": "prediction_failed"}
 
     with pytest.raises(AppError) as caught:
-        routing.predict(name, {"value": 1.0}, CORR)
+        routing.predict(name, {"value": 1.0}, CORR, TEST_PRINCIPAL)
     assert caught.value.code == "prediction_runtime_failed"

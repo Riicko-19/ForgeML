@@ -28,7 +28,7 @@ from forgeml.domain.deployment.models import (
     VersionState,
 )
 from forgeml.domain.deployment.rules import mark_built
-from forgeml.domain.identity.models import ApiKey
+from forgeml.domain.identity.models import ROLE_PERMISSIONS, ApiKey, Role
 from forgeml.domain.operations.models import (
     MAX_ATTEMPTS,
     OperationFailure,
@@ -751,6 +751,7 @@ def _api_key(**overrides: object) -> ApiKey:
         "name": "ci",
         "secret_sha256": "b" * 64,
         "created_at": datetime(2026, 7, 18, 12, 0, tzinfo=UTC),
+        "role": Role.ADMIN,
     }
     fields.update(overrides)
     return ApiKey(**fields)  # type: ignore[arg-type]
@@ -895,3 +896,24 @@ def test_an_audit_event_round_trips_its_actor(uow: UnitOfWork) -> None:
     by_action = {event.action: event for event in events}
     assert by_action["package.uploaded"].actor_id == "d" * 16
     assert by_action["deployment.reconcile.drift"].actor_id is None
+
+
+@pytest.mark.parametrize("role", list(Role), ids=lambda role: role.value)
+def test_a_key_role_round_trips(uow: UnitOfWork, role: Role) -> None:
+    """ADR-027: the grant a key was issued with is the grant it comes back with.
+
+    A role that silently changed in storage would hand a caller authority nobody
+    granted them, which is the one persistence bug in this table that is a
+    security bug.
+    """
+
+    with uow:
+        uow.api_keys.create(_api_key(role=role))
+        uow.commit()
+
+    with uow:
+        found = uow.api_keys.find_by_key_id("a" * 16)
+
+    assert found is not None
+    assert found.role is role
+    assert found.principal().permissions == ROLE_PERMISSIONS[role]
