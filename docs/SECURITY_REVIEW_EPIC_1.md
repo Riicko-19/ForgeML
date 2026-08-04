@@ -1,8 +1,9 @@
 # Security Review — Epic 1: Identity & Authentication
 
 **Reviewed:** 2026-07-18 · **Baseline:** `c114d50` · **Reviewer role:** Principal Security Engineer
-**Scope:** the identity and authentication subsystem only. Authorization is Epic 2 and is
-explicitly out of scope — see [What this review does not cover](#what-this-review-does-not-cover).
+**Scope:** the identity and authentication subsystem. Authorization was out of scope when this
+was written; Epic 2 has since delivered it, and the findings it closed are marked inline rather
+than deleted — a review edited to look clean in hindsight is not a record.
 
 ---
 
@@ -37,7 +38,7 @@ API" threat, and the severity ratings reflect it.
 | Actor | Capability |
 | --- | --- |
 | Anonymous network caller | Can reach the listening port. No credential. |
-| Holder of a valid key | Full control-plane authority. **No privilege separation until Epic 2.** |
+| Holder of a valid key | Authority bounded by its role since Epic 2. An `admin` key is still root-equivalent. |
 | Holder of a revoked or expired key | Should have nothing. |
 | Operator with shell + database access | Everything, including key minting. Already root-equivalent. |
 | Someone holding a database dump | Has key digests, audit history, deployment state. |
@@ -67,7 +68,8 @@ Epic 1 hardens **T1 only**. T2, T3, and T4 are unchanged.
 
 ## Findings
 
-Nine findings. **No Critical or High findings remain open.** Two Critical issues were
+Nine findings. **No Critical or High findings remain open.** Finding 5 was accepted as the epic
+boundary and has since been closed by Epic 2 (ADR-027). Two Critical issues were
 identified and closed during design rather than implementation — recorded here because a
 review that only lists what survived hides the decisions that mattered most.
 
@@ -77,8 +79,8 @@ review that only lists what survived hides the decisions that mattered most.
 | 2 | A bypass flag would be a root bypass | **Critical** | **Closed by design** (ADR-025) |
 | 3 | Control characters reached the verifier | Medium | **Fixed** in this epic |
 | 4 | CLI leaked its database connection | Low | **Fixed** in this epic |
-| 5 | Any valid key has full authority | **High** | **Accepted, Epic 2** |
-| 6 | No rate limiting on the authentication path | Medium | Open — Epic 2 (ADR-019) |
+| 5 | Any valid key has full authority | **High** | **Closed in Epic 2** (ADR-027) |
+| 6 | No rate limiting on the authentication path | Medium | Open — deferred again by ADR-027 |
 | 7 | Keys do not expire by default | Medium | Open — operator discipline |
 | 8 | No transport security enforced by ForgeML | Medium | Open — deployment concern |
 | 9 | `last_used_at` write amplifies read load | Low | Accepted |
@@ -99,8 +101,10 @@ This is the most serious issue in the epic, and it is invisible until you notice
 out-of-band by a CLI whose authorization is possession of the database credential and shell
 access — authority that is already root-equivalent, so the tool grants nothing new.
 
-**Verified by:** `test_no_authorization_check_has_appeared_yet` (no permission logic exists yet),
-and the absence of any `api_keys` route in `test_every_route_that_is_not_public_refuses_an_anonymous_caller`.
+**Verified by:** the absence of any `api_keys` route in
+`test_every_route_that_is_not_public_refuses_an_anonymous_caller`. ADR-027 re-examined this
+after roles existed and reached the same answer: an `admin` key minting `admin` keys is the
+same escalation spelled with an extra step.
 
 ---
 
@@ -154,7 +158,21 @@ the fix site records this.
 
 ---
 
-### 5. Any valid key has full authority — High, accepted, Epic 2
+### 5. Any valid key has full authority — High, **closed in Epic 2**
+
+> **Update, Epic 2 (ADR-027).** This finding is closed. Keys now carry a role
+> resolving to a permission set, and every use case checks a permission before
+> touching a repository. A `predictor` key grants prediction and nothing else; a
+> `reader` key cannot change anything; only `admin` may reconcile. The
+> assessment below is retained as the record of why the gap existed and what it
+> meant while it did.
+>
+> **What remains true:** an `admin` key is still a root credential for the host,
+> because admin can drive the Docker daemon. The blast radius of a leaked
+> credential is now a property of *which* credential leaked rather than a
+> constant.
+
+#### Original assessment (Epic 1)
 
 **The finding.** Epic 1 delivers authentication, not authorization. Every valid key can do
 everything: upload packages, deploy versions, activate, stop, reconcile. There is no read-only
@@ -183,8 +201,8 @@ An anonymous caller can present credentials as fast as the server accepts connec
 not meaningfully help them guess a 256-bit secret, but it is a cheap denial-of-service vector and
 it makes the audit log noisy.
 
-Deferred to Epic 2 by ADR-019, which is correct: rate limiting belongs with the identity it keys
-on, and keying it on IP alone would be both weaker and harder to reason about.
+Deferred by ADR-019 and deferred again by ADR-027: a reverse proxy does this well, ForgeML
+would do it worse, and nothing in the authorization model depends on it.
 
 **Interim mitigation:** a reverse proxy in front of the control plane.
 
@@ -228,7 +246,7 @@ write is outside the request's transaction and its failure cannot reject a valid
 
 | Category | Assessment |
 | --- | --- |
-| **A01 Broken Access Control** | **Partially addressed.** Authentication enforced on every non-public route, verified by enumeration. Authorization does not exist — finding 5. |
+| **A01 Broken Access Control** | **Addressed as of Epic 2.** Authentication enforced on every non-public route, verified by enumeration; authorization enforced on every use case, verified by a derived role matrix and two AST guards. |
 | **A02 Cryptographic Failures** | Addressed. 256-bit CSPRNG secrets; only SHA-256 digests stored; constant-time comparison; secrets never logged, never echoed, shown once. Transport security is the operator's — finding 8. |
 | **A03 Injection** | Addressed. All queries are SQLAlchemy-parameterised; `key_id` is validated as lowercase hex before reaching a query; control characters rejected at the header. |
 | **A04 Insecure Design** | Addressed as the central concern. The two Critical findings were both design-level and both closed by ADR before code existed. |
@@ -288,7 +306,7 @@ maps to `actor_id`.
 
 ## What this review does not cover
 
-- **Authorization.** Epic 2. Finding 5 states the consequence plainly.
+- **Authorization.** Delivered by Epic 2 (ADR-027) after this review was written; see finding 5.
 - **The build-time isolation gap.** Pre-existing, documented in `SECURITY.md`, owned by Phase 10.
 - **Docker daemon exposure.** Pre-existing and architectural (ADR-001, ADR-019 T3).
 - **Package content trust.** Deploying a package means running its code. Unchanged by this epic.

@@ -1,6 +1,6 @@
-# Identity & Authentication Architecture
+# Identity, Authentication & Authorization Architecture
 
-**Epic 1** · Decisions: [ADR-022 … ADR-026](../ForgeML_Engineering_Kit_Phase0/docs/10_ARCHITECTURE_DECISIONS.md)
+**Epics 1–2** · Decisions: [ADR-022 … ADR-027](../ForgeML_Engineering_Kit_Phase0/docs/10_ARCHITECTURE_DECISIONS.md)
 Security analysis: [`SECURITY_REVIEW_EPIC_1.md`](SECURITY_REVIEW_EPIC_1.md) · Operator guide:
 [`AUTHENTICATION_GUIDE.md`](AUTHENTICATION_GUIDE.md)
 
@@ -11,9 +11,9 @@ pieces fit and why the seams are where they are.
 
 ## The one-sentence version
 
-A credential arrives as a header, is turned into a `Principal` by a verifier at the API boundary,
-and travels no further as anything else — the application layer receives an identity value,
-exactly as it already receives a correlation id.
+A credential arrives as a header, is turned into a `Principal` — an identity carrying its
+resolved permissions — by a verifier at the API boundary, and travels no further as anything
+else. Each use case then checks one permission before it touches anything.
 
 ---
 
@@ -23,22 +23,29 @@ ForgeML V1 has **one kind of principal**. That is a decision (ADR-023), not a ga
 
 | Concept | State | Where it would attach |
 | --- | --- | --- |
-| `Principal` | **Implemented** — `actor_type` + `actor_id` | — |
+| `Principal` | **Implemented** — `actor_type` + `actor_id` + resolved `permissions` | — |
 | `Credential` | **Implemented** — API key | — |
 | `AuthenticationContext` | **Implemented** — principal + credential id + method | — |
 | Anonymous principal | **Deliberately absent** | Nowhere. Absence is `None` — see below |
 | Subject / user | Not implemented | A `users` table; `ActorType` gains `USER` |
 | Service account | Merged into `OPERATOR` | A new `ActorType` member |
 | Session | Not implemented | The Dashboard phase, not here |
-| Role / group | Not implemented | Epic 2 — a role is an authorization input, not an identity |
+| Role / group | **Implemented** (ADR-027) — resolved to permissions at the identity boundary | — |
 | Tenant | Not implemented | V2 — a scope on `Principal`, not a new type |
 | Delegation | Not implemented | `on_behalf_of` on `AuthenticationContext`, never on `Principal` |
 | OIDC / JWT | Not implemented | A new `CredentialVerifier`; identity model unchanged |
 
-**Every row attaches to an existing seam without changing `Principal`.** That is the test the
-design sets for itself, and it is how the promise "no future authentication mechanism requires
-redesigning the identity model" is kept: `Principal` carries only what is true of every principal
-that will ever exist — a kind, and a stable identifier.
+**Every remaining row attaches to an existing seam without changing `Principal`.** That is the
+test the design sets for itself, and it is how the promise "no future authentication mechanism
+requires redesigning the identity model" is kept.
+
+**Epic 2 tested that promise and partly broke it, which is worth recording rather than
+smoothing over.** ADR-023 predicted a role would be "an authorization input, not an identity",
+and expected it to attach elsewhere. It did not: `Principal` gained a `permissions` field. The
+promise held where it mattered — no *authentication* mechanism required a redesign, `ActorType`
+is unchanged, and no use case signature changed shape — but the claim as originally written was
+broader than what survived contact. ADR-027 argues the case for bundling; the honest summary is
+that the model was right about authentication and optimistic about authorization.
 
 ### Why there is no anonymous principal
 
@@ -57,6 +64,22 @@ classDiagram
     class Principal {
         +ActorType actor_type
         +str actor_id
+        +frozenset~Permission~ permissions
+        +may(permission) bool
+    }
+    class Role {
+        <<enumeration>>
+        ADMIN
+        DEPLOYER
+        READER
+        PREDICTOR
+    }
+    class Permission {
+        <<enumeration>>
+        READ
+        WRITE
+        PREDICT
+        ADMIN
     }
     class AuthenticationContext {
         +Principal principal
@@ -67,6 +90,7 @@ classDiagram
         +UUID id
         +str key_id
         +str name
+        +Role role
         +str secret_sha256
         +datetime created_at
         +datetime? expires_at
@@ -99,7 +123,10 @@ classDiagram
     }
 
     AuthenticationContext --> Principal
-    ApiKey ..> Principal : produces
+    ApiKey --> Role
+    Role ..> Permission : ROLE_PERMISSIONS
+    Principal --> Permission
+    ApiKey ..> Principal : produces, resolving role
     CredentialVerifier <|.. ApiKeyVerifier : implements
     ApiKeyVerifier --> ApiKeyStore : reads
     ApiKeyVerifier ..> AuthenticationContext : produces
@@ -152,8 +179,13 @@ sequenceDiagram
             AM->>AM: bind principal to request context
             AM->>R: forward
             R->>S: command(..., principal=principal)
-            S->>DB: state change + audit row (actor_id)
-            S-->>C: 2xx
+
+            alt principal lacks the permission
+                S-->>C: 403 permission_denied
+            else
+                S->>DB: state change + audit row (actor_id)
+                S-->>C: 2xx
+            end
         end
     end
 ```
@@ -166,6 +198,32 @@ incident.
 
 **The secret is verified before the key's state.** Checking `revoked`/`expired` first would let an
 attacker detect revocation by timing, which confirms a `key_id` is real.
+
+**Authorization runs before the repository.** The check needs no resource — there are no
+per-resource rules — so a caller who will be refused never causes a lookup and learns nothing
+about whether the thing they named exists.
+
+## Permissions and roles
+
+| Role | `read` | `write` | `predict` | `admin` |
+| --- | :---: | :---: | :---: | :---: |
+| `admin` | ✅ | ✅ | ✅ | ✅ |
+| `deployer` | ✅ | ✅ | ✅ | — |
+| `reader` | ✅ | — | — | — |
+| `predictor` | — | — | ✅ | — |
+
+Four permissions, deliberately coarse (ADR-027). The distinction that carries the most weight is
+**`predict` versus everything else**: that credential is embedded in application code and
+distributed widely, so it is the one most likely to leak, and it now grants nothing but the
+ability to call a model.
+
+Use cases check *permissions*, never roles. A role is a packaging convenience; the permission is
+the policy. That indirection is what lets per-key scope lists replace roles later without
+touching a single use case.
+
+Two AST tests hold this mechanically: every use case receiving a `Principal` must call
+`authorize`, and the call must precede any `_unit_of_work` use. Both were verified to fail when
+violated.
 
 ---
 
@@ -253,7 +311,8 @@ timeline needs, and overwriting it would corrupt the record it exists to provide
 ```mermaid
 flowchart LR
     A["Anonymous caller"] -->|T1: untrusted| CP
-    O["Key holder"] -->|"T1: authenticated<br/>FULL authority — Epic 2 pending"| CP
+    O["Key holder"] -->|"T1: authenticated<br/>+ authorized by role"| CP
+    A2["admin key holder"] -->|"T1: FULL authority"| CP
     CP["Control plane"] -->|"T2: trusted<br/>same host"| DB[(PostgreSQL)]
     CP -->|"T3: TRUSTED + ROOT"| D["Docker daemon"]
     D --> RT["Runtime container"]
@@ -261,12 +320,15 @@ flowchart LR
 
     style D fill:#da363355
     style O fill:#bf8b0033
+    style A2 fill:#da363333
 ```
 
 **T3 is why this epic matters.** The control plane can drive the Docker daemon, and the daemon is
 root. The authentication boundary is not protecting model metadata — it is protecting host root.
 
-Epic 1 hardens **T1 only**. T2, T3, and T4 are unchanged.
+Epics 1 and 2 harden **T1 only**: authentication decides who crosses it, authorization decides
+what they may do once across. T2, T3, and T4 are unchanged — and T3 is why an `admin` key is
+still a root credential.
 
 ---
 
@@ -338,9 +400,8 @@ the argument.
 
 ## Known limitation
 
-**Until Epic 2, every API key is a root credential for the host.** There are no scopes, no
-read-only keys, and no separation between a CI pipeline's key and an administrator's. ForgeML now
-knows *who* is asking; it does not yet limit *what* they may ask for.
+**An `admin` key is still a root credential for the host**, because admin can drive the Docker
+daemon. Roles make the blast radius of a leak a property of *which* credential leaked rather
+than a constant, but they cannot make admin safe — that is what admin means.
 
-See [`SECURITY_REVIEW_EPIC_1.md`](SECURITY_REVIEW_EPIC_1.md) finding 5 for the required interim
-mitigations.
+Issue the narrowest role that works, and keep `admin` where the operator already has root.

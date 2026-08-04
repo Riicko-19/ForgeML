@@ -16,6 +16,62 @@ implemented and what is frozen.
 
 ## [Unreleased]
 
+### Epic 2 — Authorization
+
+**Breaking for keys issued before this release only in what they *should* be.**
+Existing keys migrate to the `admin` role and keep working unchanged. That is
+truthful — they already hold full authority — but it is not what you want:
+re-issue narrower keys and revoke the originals.
+
+```bash
+make migrate                                          # adds api_keys.role
+python -m forgeml.identity create --name web --role predictor
+python -m forgeml.identity revoke <old-key-id>
+```
+
+#### Added
+
+- **Roles and permissions** (ADR-027). Four permissions — `read`, `write`,
+  `predict`, `admin` — and four roles that bundle them: `admin`, `deployer`,
+  `reader`, `predictor`. Every use case checks a permission before it touches a
+  repository.
+- **`--role` on key creation**, required. `make key ROLE=deployer` too. There is
+  no default, because the default is the one nobody thinks about — which is how
+  every key ends up an admin key again.
+- **`403 permission_denied`** in the frozen error envelope, naming the missing
+  permission. Distinct from `401`: *I know exactly who you are, and the answer
+  is no*.
+- **Two AST guards** — every use case receiving a principal must authorize, and
+  the check must precede any repository access. Both were mutation-checked.
+
+#### Changed
+
+- Read use cases now take a principal, so `403` is possible on any `/v1` route.
+- `Principal` carries its resolved permissions. `ActorType` is unchanged and
+  still carries no authority.
+- `resolve_active_target` deliberately takes no principal: it is reached only
+  from `predict`, which has already authorized, and a check there would demand
+  `read` of a `predictor` key.
+
+#### Security
+
+- **Closes finding 5** of the Epic 1 security review, the only High that was
+  open. A leaked credential's blast radius is now a property of which credential
+  leaked. A `predictor` key — the one embedded in application code and
+  distributed widely — grants prediction and nothing else.
+- **No dependency added.** Again.
+
+#### Known limitations
+
+- **An `admin` key is still a root credential for the host.** Admin drives the
+  Docker daemon; that is what admin means. Issue the narrowest role that works.
+- HTTP key management remains out-of-band (ADR-026, upheld by ADR-027): an
+  `admin` key minting `admin` keys is the same escalation with an extra step.
+- Still no rate limiting; terminate at a reverse proxy.
+- No per-resource authorization — there is no owner model to scope to (V2).
+
+---
+
 ### Epic 1 — Identity & Authentication
 
 **Breaking for every existing client.** Every `/v1` route now requires an API

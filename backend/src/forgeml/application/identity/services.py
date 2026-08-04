@@ -5,10 +5,11 @@ and stores; it knows nothing about HTTP. It receives a presented string, not a
 header and not a request, which is what keeps the transport out of the
 application layer (ADR-019).
 
-`ApiKeyAdministration` is driven by the CLI, never by a route. Epic 1 has
-authentication and no authorization, so an authenticated key-creation endpoint
-would let every valid key mint more keys -- privilege escalation delivered as a
-convenience feature (ADR-026).
+`ApiKeyAdministration` is driven by the CLI, never by a route. An authenticated
+key-creation endpoint would let an `admin` key mint more `admin` keys, so a
+leaked one could issue itself a permanent replacement -- privilege escalation
+delivered as a convenience feature (ADR-026, re-examined and upheld by ADR-027
+once roles existed).
 """
 
 from __future__ import annotations

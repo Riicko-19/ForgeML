@@ -42,25 +42,25 @@ code, and "my package ran the code I put in it" is not a vulnerability.
 Container isolation is defense-in-depth against a *compromised* model, not a
 boundary against a *malicious* operator.
 
-### Current posture (Epic 1 complete, Epic 2 pending)
+### Current posture (Epics 1 and 2 complete)
 
 | Property | State |
 | --- | --- |
 | Authentication | **Required on every `/v1` route.** API keys, always on, no bypass (ADR-025) |
-| Authorization | **None.** Epic 2. Every valid key can do everything |
-| Rate limiting | **None.** Epic 2 |
+| Authorization | **Enforced on every use case.** Four roles: admin, deployer, reader, predictor (ADR-027) |
+| Rate limiting | **None.** Terminate at a reverse proxy |
 | Credential storage | SHA-256 digest of a 256-bit CSPRNG secret; plaintext never stored |
 | Transport security | **Not provided.** Terminate TLS at a reverse proxy |
 | Default bind address | `127.0.0.1`; wildcard binds are rejected by config |
 | Intended deployment | Single host, administrative network only |
 
-Authentication is not authorization. Because the control plane is root-equivalent
-through the Docker daemon and no key is scoped, **every API key is a root
-credential for the host.** The control plane **must not** be exposed to an
-untrusted network.
+Keys are scoped by role, so a leaked credential grants only what its role
+granted. **An `admin` key remains a root credential for the host**, because
+admin can drive the Docker daemon. Issue the narrowest role that works. The
+control plane **must not** be exposed to an untrusted network.
 
-Reports of the form "any valid key can do anything" or "there is no rate
-limiting" are known, tracked as Epic 2, and analysed in
+Reports of the form "an admin key can do anything" or "there is no rate
+limiting" are known, and analysed in
 [`docs/SECURITY_REVIEW_EPIC_1.md`](docs/SECURITY_REVIEW_EPIC_1.md); they do not
 need a private report.
 
@@ -109,6 +109,8 @@ covered by the runtime hardening above. This is tracked for Module 10.
 - Secrets or internal detail leaking through API responses, errors, or logs
 - Any way to reach a `/v1` route without a valid credential
 - Any way to distinguish an unknown key from a wrong, revoked, or expired one
+- Any use case reachable without the permission it declares
+- Any way for a narrower role to obtain a wider one
 - Recovering an API key secret from the database, logs, or an error response
 - Forging an audit `actor_id`, or attributing an action to the wrong principal
 - SQL injection, or any way to bypass the metadata layer's immutability triggers
@@ -116,8 +118,9 @@ covered by the runtime hardening above. This is tracked for Module 10.
 
 ## Out of scope
 
-- Missing authorization or rate limiting (Epic 2, known and analysed)
-- A valid API key being able to perform any operation (the same, by design today)
+- Missing rate limiting (known; terminate at a reverse proxy)
+- An `admin` key being able to perform any operation (that is what admin means)
+- The absence of per-resource authorization (no owner model exists; V2)
 - Bearer tokens being readable over plaintext HTTP (terminate TLS in front)
 - Arbitrary code execution from a package the operator deliberately uploaded
 - Build-time code execution via package dependencies (known, Module 10)

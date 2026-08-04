@@ -9,7 +9,7 @@ The phase list mirrors the frozen roadmap in
 is the authority; this one reports against it. Changing the phase structure
 requires an ADR, not an edit here.
 
-**Last updated:** 2026-07-18 (Epic 1 — Identity & Authentication)
+**Last updated:** 2026-07-18 (Epic 2 — Authorization)
 
 ---
 
@@ -20,8 +20,8 @@ requires an ADR, not an edit here.
 ## Current stage
 
 Backend development complete through Module 7. Stabilization (0.9) and freeze
-verification (0.9.1) complete. **Epic 1 (Identity & Authentication) implemented.**
-Phases 8–10 not started; Epic 2 (Authorization) not started.
+verification (0.9.1) complete. **Epics 1 (Identity & Authentication) and 2
+(Authorization) implemented.** Phases 8–10 not started.
 
 ---
 
@@ -49,9 +49,9 @@ in the phase ordering.
 | Epic | Capability | Implementation | Freeze |
 | --- | --- | --- | --- |
 | 1 | Identity & Authentication | Complete | Pending CI evidence |
-| 2 | Authorization | Not started | — |
+| 2 | Authorization | Complete | Pending CI evidence |
 
-**Implemented: 8 of 11 phases (0–7), and 1 of 2 epics.**
+**Implemented: 8 of 11 phases (0–7), and 2 of 2 epics.**
 **Frozen: 3 of 11 phases (0–2), and 0 of 2 epics.**
 
 Those two numbers differ on purpose and both are true. *Implemented* means the
@@ -67,24 +67,25 @@ so treat this as a position in a required order, not a schedule estimate.
 
 ## Repository metrics
 
-Measured at `c114d50` on 2026-07-18. Reproduce with `make verify`.
+Measured at `35fcb63` on 2026-07-18. Reproduce with `make verify`.
 
 | Metric | Value | Change since 0.9.1 |
 | --- | --- | --- |
-| Tests | 774 | +180 |
+| Tests | 846 | +252 |
 | Branch coverage | 98% (gate: 95%) | +1 |
-| Test lines | 9,058 | +1,408 |
+| Test lines | 9,516 | +1,866 |
 | Test suite runtime | ~31s (with Docker) | — |
-| Source lines (`backend/src`) | 8,107 across 81 files | +1,044, +10 files |
-| Architecture decisions | 26 (ADR-001 … ADR-026) | +5 |
+| Source lines (`backend/src`) | 8,320 across 82 files | +1,257, +11 files |
+| Architecture decisions | 27 (ADR-001 … ADR-027) | +6 |
 | Runtime dependencies | 10, `==` pinned and hash-locked | **unchanged** |
 | Known vulnerabilities | 0 (both locks) | — |
 | Quality gates | black, ruff, mypy strict, pytest, coverage | — |
 
-Epic 1 added authentication without adding a dependency: the entire subsystem
-uses `hashlib`, `hmac`, and `secrets` from the standard library.
+Epics 1 and 2 added authentication and authorization without adding a
+dependency: the entire subsystem uses `hashlib`, `hmac`, and `secrets` from the
+standard library.
 
-The Docker-dependent integration tests are included in the 774 only when a Docker
+The Docker-dependent integration tests are included in the 846 only when a Docker
 daemon is reachable; they skip silently otherwise. A run without Docker is not
 evidence for Module 6. **They ran for this measurement.**
 
@@ -253,15 +254,44 @@ has authentication retrofitted into it.
   the API layer, restrict the principal contextvar to one reader, and assert no
   authorization logic has appeared yet.
 
-**Explicitly not delivered:** authorization, scopes, rate limiting, HTTP key
-management, users, sessions, JWT, OAuth2, OIDC. All are Epic 2 or later.
-
-**Known limitation:** every valid key has full authority, and the control plane
-is root-equivalent through Docker. Until Epic 2, an API key is a root credential
-for the host.
+**Explicitly not delivered:** authorization (Epic 2, since delivered), rate
+limiting, HTTP key management, users, sessions, JWT, OAuth2, OIDC.
 
 **Reports:** `docs/IDENTITY_AND_AUTH.md`, `docs/SECURITY_REVIEW_EPIC_1.md`,
 `docs/AUTHENTICATION_GUIDE.md`, `ENGINEERING_REPORT_IDENTITY_AUTH.md`
+
+---
+
+## Epic 2 — Authorization
+
+Closes the only High finding Epic 1 left open: every valid key could do
+everything, and the control plane is root-equivalent through Docker.
+
+**Delivered:**
+
+- **Four permissions and four roles** (ADR-027) — `read`, `write`, `predict`,
+  `admin`; bundled as `admin`, `deployer`, `reader`, `predictor`. A key carries
+  one role, resolved to permissions at the identity boundary. Use cases check
+  permissions, never roles, so per-key scope lists can replace roles later
+  without touching a use case.
+- **Every use case authorized** at its first statement, before any repository
+  access — the check needs no resource, so refusing costs nothing and leaks
+  nothing about whether the named thing exists.
+- **`403 permission_denied`** in the frozen envelope, naming the missing
+  permission.
+- **`--role` required on key creation**, with no default.
+- **Two AST guards**, both mutation-checked: every principal-taking use case
+  must authorize, and the check must precede the repository.
+- **A derived role matrix** — each use case declares its permission, and each
+  role is asserted admitted exactly where it holds it, so ADR-027's table and
+  the system cannot drift apart.
+
+**Explicitly not delivered:** rate limiting, HTTP key management, per-resource
+authorization, users, tenants.
+
+**Known limitation:** an `admin` key remains a root credential for the host.
+Roles make the blast radius a property of which credential leaked; they cannot
+make admin safe.
 
 ---
 

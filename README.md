@@ -20,7 +20,7 @@
 
 <div align="center">
 
-| **774** | **98%** | **26** | **8 / 11** |
+| **846** | **98%** | **27** | **8 / 11** |
 |:--:|:--:|:--:|:--:|
 | automated tests | branch coverage | decision records | modules built |
 
@@ -77,7 +77,7 @@ install ──▶ run ──▶ upload ──▶ deploy ──▶ activate ─�
 make setup      # venv + hash-locked dependencies
 make db         # PostgreSQL 16 in Docker
 make migrate    # apply the schema
-make key        # mint an API key -- shown once, copy it
+make key        # mint an admin API key -- shown once, copy it
 make run        # control plane on http://127.0.0.1:8000
 ```
 
@@ -193,7 +193,9 @@ ForgeML runs code that packages supply, so its trust boundary is explicit and na
 
 **Every `/v1` route requires an API key** (Epic 1). Authentication is always on — there is no setting, header, or environment that disables it, and only `/healthz` and `/readyz` are open. Credentials are 256-bit CSPRNG secrets stored as SHA-256 digests, so a stolen database yields nothing usable, and every operator command is attributed in the append-only audit trail. See the [authentication guide](docs/AUTHENTICATION_GUIDE.md).
 
-> **Authentication is not authorization.** Every valid key can do everything, and the control plane drives the Docker daemon — which is root. **Until Epic 2, treat an API key as a root credential for the host**, issue one per consumer, and keep the control plane off untrusted networks. ForgeML now knows *who* is asking; it does not yet limit *what* they may ask for. The full analysis is in the [security review](docs/SECURITY_REVIEW_EPIC_1.md).
+**Keys carry a role** (Epic 2): `admin`, `deployer`, `reader`, or `predictor`. Every use case checks a permission before it touches anything, so a `predictor` key — the credential you embed in application code — grants the ability to call a model and nothing else.
+
+> **An `admin` key is a root credential for the host.** Admin drives the Docker daemon, which is root; roles make the blast radius of a leak a property of *which* key leaked, but they cannot make admin safe. Issue the narrowest role that works and keep the control plane off untrusted networks. Full analysis in the [security review](docs/SECURITY_REVIEW_EPIC_1.md).
 
 A package remains a trusted administrative artifact — **not** a file accepted from anonymous users. Within that boundary, isolation is defense-in-depth, not a safe sandbox for hostile code. Runtimes are unprivileged, read-only, capability-stripped, resource-limited, and network-isolated (ADR-001). The limits are documented, tested, and enforced rather than assumed; that is the point.
 
@@ -233,9 +235,9 @@ Work runs on **two tracks** (ADR-022). *Phases* are the ordered capability layer
 | Epic | Capability | State |
 | --- | --- | --- |
 | 1 | Identity & Authentication — principal model, API keys, actor attribution | **Implemented** — freeze pending CI |
-| 2 | Authorization — scopes, per-command checks, HTTP key management, rate limiting | Planned |
+| 2 | Authorization — four roles, per-use-case permission checks | **Implemented** — freeze pending CI |
 
-Epic 1 ran ahead of Phase 8 by dependency, not by reordering: monitoring without an actor produces observations nobody can attribute, and a dashboard built before authentication is one that has authentication retrofitted into it.
+Epics 1 and 2 ran ahead of Phase 8 by dependency, not by reordering: monitoring without an actor produces observations nobody can attribute, and a dashboard built before authentication is one that has authentication retrofitted into it.
 
 ---
 
