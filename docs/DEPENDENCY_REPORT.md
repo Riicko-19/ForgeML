@@ -123,12 +123,23 @@ strict-mode findings; take it deliberately after the freeze, not inside it.
 - Both lock files carry `--hash` for every artifact. Installs use
   `--require-hashes`, so a substituted artifact fails the install rather than
   running.
-- CI recompiles both locks and `cmp`s them against the committed files. A lock
-  that only reproduces on one machine fails the build.
+- CI recompiles both locks against the committed files and `cmp`s them, so a
+  pin changed without regenerating fails the build. The recompile is seeded with
+  the committed lock: the check verifies *consistency with `pyproject.toml`*,
+  not that the lock equals the newest resolution available that day. Requiring
+  the latter would fail builds that changed nothing and force unreviewed
+  upgrades to go green — the opposite of what a lock is for.
 - `setuptools==83.0.0` is pinned as the build backend; builds run with
   `--no-build-isolation` against the locked set.
 - Verified for this release: both locks recompile byte-identically on a clean
   machine.
+
+**Taking upstream updates is deliberate.** Regenerate the lock, audit it, and
+commit that as its own change. As of 2026-08-04 three runtime transitive
+packages have newer releases available (`annotated-doc` 0.0.5,
+`annotated-types` 0.8.0, `greenlet` 3.5.4) and three more in the dev set
+(`certifi`, `pip`, `platformdirs`). None is taken, because none carries an
+advisory and the pinned set audits clean.
 
 **Not yet in place:** no automated dependency-update job, and no scheduled
 `pip-audit` run in CI. Advisories are found when someone looks. That is the
@@ -173,8 +184,13 @@ python3.11 -m venv /tmp/lic-venv
 # Drift
 backend/.venv/bin/python -m pip list --outdated
 
-# Lock reproducibility (what CI enforces)
+# Lock consistency (what CI enforces)
+# The `cp` is load-bearing: pip-compile honours versions already present in its
+# output file, so seeding asks "does this lock still satisfy pyproject.toml?".
+# Compiling into an empty path instead asks "is this the newest resolution
+# today?", which fails whenever an upstream transitive dependency releases.
 cd backend
+cp requirements.lock /tmp/requirements.lock
 python -m piptools compile pyproject.toml --resolver=backtracking \
   --generate-hashes --strip-extras --no-header --no-emit-index-url \
   --output-file /tmp/requirements.lock

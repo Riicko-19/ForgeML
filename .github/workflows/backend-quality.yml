@@ -59,13 +59,32 @@ jobs:
       - name: Install locked development dependencies
         run: python -m pip install --require-hashes -r requirements-dev.lock
 
+      # Both steps seed the target with the committed lock before recompiling,
+      # and the `cp` is load-bearing. pip-compile honours the versions already
+      # present in its output file, so seeding asks the question this check is
+      # for: *does the committed lock still satisfy pyproject.toml?* Change a
+      # pin without regenerating and the recompile diverges, exactly as intended.
+      #
+      # Compiling into an empty /tmp path instead asks a different question --
+      # *is this lock the newest resolution available right now?* -- because
+      # with nothing to honour, every unpinned transitive dependency resolves to
+      # whatever PyPI published today. That made the build fail on commits that
+      # changed nothing whenever an upstream released, and worse, the only way
+      # to go green was to accept unreviewed dependency upgrades under time
+      # pressure. A lock exists for reproducibility; requiring it to equal
+      # "latest" defeats the thing it is for.
+      #
+      # Taking upstream updates stays a deliberate act: regenerate the lock,
+      # audit it, and commit that as its own change.
       - name: Verify runtime lock
         run: |
+          cp requirements.lock /tmp/requirements.lock
           python -m piptools compile pyproject.toml --resolver=backtracking --generate-hashes --strip-extras --no-header --no-emit-index-url --output-file /tmp/requirements.lock
           cmp requirements.lock /tmp/requirements.lock
 
       - name: Verify development lock
         run: |
+          cp requirements-dev.lock /tmp/requirements-dev.lock
           python -m piptools compile pyproject.toml --resolver=backtracking --generate-hashes --strip-extras --no-header --no-emit-index-url --extra dev --all-build-deps --allow-unsafe --output-file /tmp/requirements-dev.lock
           cmp requirements-dev.lock /tmp/requirements-dev.lock
 
