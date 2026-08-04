@@ -806,3 +806,137 @@ it would be the highest-value secret in the system stored in the least protected
 first-run setup token printed at startup was rejected as the same secret with a shorter
 life and a race condition — and it requires an unauthenticated endpoint to redeem it,
 which ADR-025 forbids.
+
+## ADR-027 — The authorization model: four permissions, roles as bundles
+
+**Status:** Accepted 2026-07-18
+**Owner:** Chief Architect + Principal Security Engineer (Epic 2)
+
+**Context:** Epic 1 delivered authentication and stopped there deliberately. Its security
+review recorded the consequence as finding 5, High and open: *every valid API key can do
+everything*, and because the control plane drives a root Docker daemon, that makes every key a
+root credential for the host. ForgeML knows who is asking and does not limit what they may ask
+for.
+
+ADR-019 already decided *where* the answer goes — the application layer, at the entry of each
+use case — so this ADR decides only what the model is.
+
+The pressure here is toward generality: a permission table, roles as rows, per-resource ACLs,
+a policy engine. Every one of those is a real thing mature platforms have, and every one of
+them is speculative for a single-server control plane with no users, no tenants, and no groups.
+An authorization model is also unusually expensive to get wrong, because it ends up in the
+signature of every use case.
+
+**Decision — four permissions, and they are not resource-scoped.**
+
+| Permission | Covers |
+| --- | --- |
+| `read` | Every read: packages, deployments, versions, operations |
+| `write` | Every control-plane mutation: upload, create, deploy, activate, stop |
+| `predict` | Calling a deployment's prediction route |
+| `admin` | Reconciliation, and whatever later needs to be separated from ordinary write |
+
+Coarse on purpose. Splitting `package:write` from `deployment:write` buys nothing today:
+uploading a package you cannot deploy is useless, and deploying requires a package that
+someone uploaded. The distinctions that carry real weight are the three this model makes —
+read versus write, and **predict versus everything else**.
+
+That last one is the most valuable boundary in the system and the reason this epic is worth
+doing. The prediction credential is the one that gets embedded in application code and
+distributed widely; it is the credential most likely to leak, and it now grants nothing but the
+ability to call a model.
+
+**Decision — a key carries exactly one role, and roles are static bundles.**
+
+| Role | Permissions | For |
+| --- | --- | --- |
+| `admin` | read, write, predict, admin | The operator |
+| `deployer` | read, write, predict | CI pipelines, deploy bots |
+| `reader` | read | Dashboards, monitoring, humans looking |
+| `predictor` | predict | Application code calling a model |
+
+One role per key, resolved to a permission set by a static mapping in the domain. No `roles`
+table, no join table, no per-key permission lists. A role is one string column with a check
+constraint.
+
+Services check **permissions**, never roles, because a role is a packaging convenience and a
+permission is the actual policy. That indirection is what lets a future per-key scope list
+replace roles entirely without touching a single use case.
+
+**Decision — permissions are resolved at the identity boundary and travel on `Principal`.**
+
+`ApiKey.principal()` resolves the key's role to a permission set, so what reaches the
+application layer is an identity that already knows what it may do.
+
+This is in tension with ADR-023, which said "a role is an authorization input, not an
+identity", and the tension is named rather than explained away. What that ADR was refusing is
+identity *typed* by authority — no `AdminPrincipal` subclass, no `ActorType.ADMIN` — and that
+still holds: `actor_type` is unchanged and carries no authority. What has changed is that the
+principal now carries its resolved grants.
+
+Bundling won for one reason: in ForgeML a principal is only ever constructed *from* the
+credential that authenticated it, so there is no case where an identity exists without its
+permissions or permissions exist without an identity. Two values that are always built
+together and always travel together are one value. The alternative — a separate `Grant` passed
+beside the principal — would add a second parameter to every use case in the system to express
+a separation that never occurs.
+
+`Principal.permissions` defaults to empty, so a principal built without grants can do nothing.
+Fail-closed is the only safe default for a field this important.
+
+**Decision — the check is the first statement of the use case, before any lookup.**
+
+ADR-019 placed the check "at the entry of each application service method, where the target
+resource is already known", anticipating resource-scoped rules. This model has none, so the
+check needs no resource and runs before the repository is touched. That is both cheaper and
+tighter: a caller without permission learns nothing about whether the resource exists.
+
+**Decision — insufficient permission is `403 permission_denied`, and it is honest.**
+
+A caller who authenticated is told plainly that their credential lacks the permission, rather
+than being shown a 404. Hiding it would be misdirection that costs a real operator debugging
+time and buys nothing against an attacker who already holds a valid credential and can
+enumerate their own role from any successful call.
+
+`401` and `403` now both exist and mean different things: *I do not know who you are* versus
+*I know exactly who you are and the answer is no*.
+
+**Decision — existing keys become `admin` on migration.**
+
+The column is added with a server default of `admin` and existing rows keep it. This is not a
+convenience: those keys genuinely do have full authority today, and issuing them anything
+narrower during a migration would silently break every deployment that relies on them. The
+upgrade note tells operators to re-issue narrower keys and revoke the originals, which is a
+decision only they can make.
+
+**Decision — what Epic 2 still does not do.**
+
+- **HTTP key management stays out-of-band.** ADR-026 deferred it here on the grounds that a
+  scope would exist to guard it. One now does, and the answer is still no: an `admin` key
+  minting `admin` keys is the same escalation ADR-026 refused, only spelled with an extra
+  step, and the CLI already serves the operator who has the host access to run the control
+  plane at all. Revisit when there is a reason beyond convenience.
+- **Rate limiting is not implemented.** ADR-019 deferred it to "the module that owns identity".
+  A reverse proxy does this well, ForgeML would do it worse, and nothing in the authorization
+  model depends on it. Recorded as an open finding rather than built badly.
+- **No per-resource authorization.** "This principal may deploy to *that* deployment" needs an
+  owner concept, and ForgeML has no users to own anything. V2.
+
+**Consequences:** The blast radius of a leaked credential is now a property of the credential
+rather than a constant. A `predictor` key leaked from a mobile app grants prediction and
+nothing else; a `reader` key in a dashboard config cannot deploy. The remaining full-authority
+credential is the `admin` key, which lives where the operator already has root.
+
+Every use case gains a `principal` parameter, including the reads, which is a wide but
+mechanical diff. An architecture test asserts that any public application method taking a
+principal calls `authorize` — so a use case added without a check fails the build rather than
+shipping open.
+
+**Alternatives:** A general permission/role/grant schema with database-driven roles was
+rejected as a policy engine for four static bundles. Per-key permission lists instead of roles
+were rejected for V1 — they are strictly more flexible and nobody can yet name a bundle the
+four roles do not cover, and the `Permission` indirection means adopting them later changes no
+use case. Resource-scoped ACLs were rejected: there is no owner to scope to. Returning `404`
+instead of `403` was rejected as misdirection against an already-authenticated caller.
+Deriving permission from `ActorType` was rejected outright — it would make identity and
+authority the same field, which is the mistake ADR-023 exists to prevent.
