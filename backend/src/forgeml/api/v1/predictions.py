@@ -15,6 +15,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Body
 
+from forgeml.api.authentication import CurrentPrincipal
 from forgeml.api.schemas import ErrorEnvelope
 from forgeml.api.v1.schemas import DeploymentName
 from forgeml.application.routing.services import RouteManager
@@ -41,7 +42,11 @@ def create_prediction_router(route_manager: RouteManager) -> APIRouter:
         responses=_ERRORS,
         summary="Run a prediction against the deployment's active version",
     )
-    def predict(name: DeploymentName, payload: Annotated[Any, Body()]) -> Any:
-        return route_manager.predict(name, payload, _correlation_id())
+    def predict(
+        name: DeploymentName,
+        payload: Annotated[Any, Body()],
+        principal: CurrentPrincipal,
+    ) -> Any:
+        return route_manager.predict(name, payload, _correlation_id(), principal)
 
     return router

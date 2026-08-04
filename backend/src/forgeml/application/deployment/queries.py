@@ -20,26 +20,33 @@ from forgeml.application.deployment.support import (
     latest_contract,
     missing,
 )
+from forgeml.application.identity.authorization import authorize
 from forgeml.domain.deployment.models import Deployment, DeploymentVersion, VersionState
 from forgeml.domain.deployment.ports import DeploymentPage
+from forgeml.domain.identity.models import Permission, Principal
 from forgeml.domain.routing.ports import ActiveTarget
 
 
 class DeploymentQueryService(OperationAwareService):
     """Reads deployments, versions, and the active routing target."""
 
-    def get_deployment(self, deployment_id: UUID) -> Deployment:
+    def get_deployment(self, deployment_id: UUID, principal: Principal) -> Deployment:
+        authorize(principal, Permission.READ)
         with self._unit_of_work() as uow:
             deployment = uow.deployments.find_deployment(deployment_id)
         if deployment is None:
             raise missing("deployment")
         return deployment
 
-    def list_deployments(self, limit: int, cursor: str | None) -> DeploymentPage:
+    def list_deployments(
+        self, limit: int, cursor: str | None, principal: Principal
+    ) -> DeploymentPage:
+        authorize(principal, Permission.READ)
         with self._unit_of_work() as uow:
             return uow.deployments.list_deployments(limit=limit, cursor=cursor)
 
-    def get_version(self, version_id: UUID) -> DeploymentVersion:
+    def get_version(self, version_id: UUID, principal: Principal) -> DeploymentVersion:
+        authorize(principal, Permission.READ)
         with self._unit_of_work() as uow:
             version = uow.deployments.find_version(version_id)
         if version is None:
@@ -48,6 +55,12 @@ class DeploymentQueryService(OperationAwareService):
 
     def resolve_active_target(self, name: str) -> ActiveTarget | None:
         """The routing target for a deployment's active version, or None.
+
+        Takes no principal, and must not: it is the routing module's read model,
+        reached only from `RouteManager.predict`, which has already authorized
+        the caller for PREDICT. A second check here would demand READ of a
+        `predictor` key and break the narrowest, most widely distributed
+        credential ForgeML issues.
 
         None means "no active healthy target to route to" for every reason the
         route manager treats alike (docs 12: 503 deployment_unavailable): the

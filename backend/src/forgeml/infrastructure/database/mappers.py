@@ -19,7 +19,7 @@ from forgeml.domain.deployment.models import (
     ResourcePolicy,
     VersionState,
 )
-from forgeml.domain.identity.models import ApiKey
+from forgeml.domain.identity.models import ApiKey, Role
 from forgeml.domain.operations.models import (
     Operation,
     OperationFailure,
@@ -121,6 +121,7 @@ def to_api_key(row: ApiKeyRow) -> ApiKey:
         name=row.name,
         secret_sha256=row.secret_sha256,
         created_at=row.created_at,
+        role=Role(row.role),
         expires_at=row.expires_at,
         revoked_at=row.revoked_at,
         last_used_at=row.last_used_at,

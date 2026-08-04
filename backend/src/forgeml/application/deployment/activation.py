@@ -28,6 +28,7 @@ from forgeml.application.deployment.support import (
     invalid_transition,
     missing,
 )
+from forgeml.application.identity.authorization import authorize
 from forgeml.domain.deployment.models import VersionState
 from forgeml.domain.deployment.ports import RuntimeManager, RuntimeUnavailable
 from forgeml.domain.deployment.rules import (
@@ -35,7 +36,7 @@ from forgeml.domain.deployment.rules import (
     mark_active,
     mark_deactivated,
 )
-from forgeml.domain.identity.models import Principal
+from forgeml.domain.identity.models import Permission, Principal
 from forgeml.domain.operations.models import Operation, OperationFailure, OperationType
 
 
@@ -61,6 +62,7 @@ class ActivationService(OperationAwareService):
         Rollback is the same command aimed at an earlier version.
         """
 
+        authorize(principal, Permission.WRITE)
         with self._unit_of_work() as uow:
             deployment = uow.deployments.find_deployment(deployment_id)
             if deployment is None:

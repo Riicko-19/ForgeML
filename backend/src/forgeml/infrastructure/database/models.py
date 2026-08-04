@@ -42,6 +42,7 @@ PACKAGE_STATES = ("draft", "validating", "validated", "rejected")
 VALIDATION_STATES = ("validated", "rejected")
 OPERATION_STATES = ("pending", "running", "succeeded", "failed")
 ACTOR_TYPES = ("operator", "system")
+API_KEY_ROLES = ("admin", "deployer", "reader", "predictor")
 DESIRED_STATES = ("running", "stopped")
 VERSION_STATES = ("building", "starting", "ready", "active", "failed", "stopped")
 
@@ -233,11 +234,15 @@ class ApiKeyRow(Base):
     """A stored API key (ADR-024). Holds a digest, never a secret."""
 
     __tablename__ = "api_keys"
+    __table_args__ = (CheckConstraint(_in_check("role", API_KEY_ROLES), name="role"),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     key_id: Mapped[str] = mapped_column(String(64), unique=True)
     name: Mapped[str] = mapped_column(String(128))
     secret_sha256: Mapped[str] = mapped_column(String(64))
+    # server_default matches the migration: keys issued before ADR-027 kept the
+    # full authority they already had.
+    role: Mapped[str] = mapped_column(String(16), server_default="admin")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

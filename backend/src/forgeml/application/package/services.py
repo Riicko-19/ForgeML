@@ -18,11 +18,12 @@ from dataclasses import dataclass
 from typing import BinaryIO
 from uuid import UUID
 
+from forgeml.application.identity.authorization import authorize
 from forgeml.application.unit_of_work import UnitOfWork
 from forgeml.core.config import PackageLimits
 from forgeml.core.errors import AppError, ErrorCategory
 from forgeml.domain.audit.models import ActorType, AuditEvent
-from forgeml.domain.identity.models import Principal
+from forgeml.domain.identity.models import Permission, Principal
 from forgeml.domain.operations.models import (
     Operation,
     OperationFailure,
@@ -79,6 +80,8 @@ class PackageService:
         principal: Principal,
     ) -> Operation:
         """Store an archive, validate it, and return its durable operation."""
+
+        authorize(principal, Permission.WRITE)
 
         stored = self._store.put(stream, self._limits)
         fingerprint = _fingerprint(stored.sha256, filename)
@@ -190,7 +193,9 @@ class PackageService:
             # failure, not a package verdict, so the operation must fail.
             return None
 
-    def get(self, package_id: UUID) -> PackageDetail:
+    def get(self, package_id: UUID, principal: Principal) -> PackageDetail:
+        authorize(principal, Permission.READ)
+
         with self._unit_of_work() as uow:
             package = uow.packages.find_by_id(package_id)
             if package is None:
@@ -198,7 +203,9 @@ class PackageService:
             history = uow.packages.findings_for(package_id)
         return PackageDetail(package=package, validation=_latest(history))
 
-    def list(self, limit: int, cursor: str | None) -> PackagePage:
+    def list(self, limit: int, cursor: str | None, principal: Principal) -> PackagePage:
+        authorize(principal, Permission.READ)
+
         with self._unit_of_work() as uow:
             return uow.packages.list(limit=limit, cursor=cursor)
 

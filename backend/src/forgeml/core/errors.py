@@ -20,6 +20,7 @@ class ErrorCategory(StrEnum):
 
     BAD_REQUEST = "bad_request"
     UNAUTHENTICATED = "unauthenticated"
+    FORBIDDEN = "forbidden"
     NOT_FOUND = "not_found"
     CONFLICT = "conflict"
     VALIDATION = "validation"

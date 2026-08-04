@@ -59,8 +59,9 @@ run: ## Run the control plane on http://127.0.0.1:8000
 example: ## Build examples/hello-model.forge, ready to upload
 	python3 scripts/forge_pack.py examples/hello-model
 
-key: ## Mint an API key (ADR-026: key admin is out-of-band, never over HTTP)
-	@cd $(BACKEND) && $(PY) -m forgeml.identity create --name "$(or $(NAME),local-dev)"
+key: ## Mint an API key: make key [NAME=x] [ROLE=admin|deployer|reader|predictor]
+	@cd $(BACKEND) && $(PY) -m forgeml.identity create \
+		--name "$(or $(NAME),local-dev)" --role "$(or $(ROLE),admin)"
 
 test: ## Run the full test suite (needs 'make db')
 	cd $(BACKEND) && $(PY) -m pytest -q

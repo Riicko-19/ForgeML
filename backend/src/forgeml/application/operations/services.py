@@ -5,8 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from uuid import UUID
 
+from forgeml.application.identity.authorization import authorize
 from forgeml.application.unit_of_work import UnitOfWork
 from forgeml.core.errors import AppError, ErrorCategory
+from forgeml.domain.identity.models import Permission, Principal
 from forgeml.domain.operations.models import Operation
 
 UnitOfWorkFactory = Callable[[], UnitOfWork]
@@ -18,7 +20,8 @@ class OperationService:
     def __init__(self, unit_of_work: UnitOfWorkFactory) -> None:
         self._unit_of_work = unit_of_work
 
-    def get(self, operation_id: UUID) -> Operation:
+    def get(self, operation_id: UUID, principal: Principal) -> Operation:
+        authorize(principal, Permission.READ)
         with self._unit_of_work() as uow:
             operation = uow.operations.get(operation_id)
         if operation is None:

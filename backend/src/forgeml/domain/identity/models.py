@@ -14,7 +14,8 @@ privileges.
 from __future__ import annotations
 
 import unicodedata
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
@@ -35,6 +36,44 @@ class ActorType(StrEnum):
 
     OPERATOR = "operator"
     SYSTEM = "system"
+
+
+class Permission(StrEnum):
+    """What a principal may do (ADR-027).
+
+    Four, and deliberately coarse. Splitting `package:write` from
+    `deployment:write` buys nothing: uploading a package you cannot deploy is
+    useless, and deploying needs a package someone uploaded. The distinctions
+    that carry weight are the ones here -- and above all `PREDICT`, because the
+    prediction credential is the one embedded in application code and
+    distributed widely, so it is the one most likely to leak.
+    """
+
+    READ = "read"
+    WRITE = "write"
+    PREDICT = "predict"
+    ADMIN = "admin"
+
+
+class Role(StrEnum):
+    """A named bundle of permissions -- the unit an operator thinks in."""
+
+    ADMIN = "admin"
+    DEPLOYER = "deployer"
+    READER = "reader"
+    PREDICTOR = "predictor"
+
+
+#: Roles resolve to permissions here and nowhere else. Use cases check
+#: permissions, never roles: a role is a packaging convenience, a permission is
+#: the policy. That indirection is what lets per-key scope lists replace roles
+#: later without touching a single use case.
+ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
+    Role.ADMIN: frozenset(Permission),
+    Role.DEPLOYER: frozenset({Permission.READ, Permission.WRITE, Permission.PREDICT}),
+    Role.READER: frozenset({Permission.READ}),
+    Role.PREDICTOR: frozenset({Permission.PREDICT}),
+}
 
 
 class AuthenticationMethod(StrEnum):
@@ -73,9 +112,20 @@ class Principal:
 
     actor_type: ActorType
     actor_id: str
+    #: What this principal may do, already resolved from its credential's role
+    #: (ADR-027). Empty by default, so a principal built without grants can do
+    #: nothing -- fail-closed is the only safe default for a field this
+    #: important. `actor_type` still carries no authority: identity is never
+    #: typed by what it may do (ADR-023).
+    permissions: frozenset[Permission] = field(default_factory=frozenset)
 
     def __post_init__(self) -> None:
         safe_identifier(self.actor_id, _MAX_ACTOR_ID, "actor_id")
+
+    def may(self, permission: Permission) -> bool:
+        """Whether this principal holds a permission."""
+
+        return permission in self.permissions
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +157,10 @@ class ApiKey:
     name: str
     secret_sha256: str
     created_at: datetime
+    #: Required, with no default. A key that silently defaulted to a role would
+    #: default to either too much authority or a broken credential, and both are
+    #: worse than a construction site that will not compile.
+    role: Role
     expires_at: datetime | None = None
     revoked_at: datetime | None = None
     last_used_at: datetime | None = None
@@ -129,6 +183,15 @@ class ApiKey:
         return not (self.expires_at is not None and self.expires_at <= now)
 
     def principal(self) -> Principal:
-        """The principal this key authenticates as."""
+        """The principal this key authenticates as, with its role resolved.
 
-        return Principal(actor_type=ActorType.OPERATOR, actor_id=self.key_id)
+        The single place a role becomes permissions (ADR-027). Nothing above the
+        identity boundary sees a role, so replacing roles with per-key scope
+        lists later changes this method and nothing else.
+        """
+
+        return Principal(
+            actor_type=ActorType.OPERATOR,
+            actor_id=self.key_id,
+            permissions=ROLE_PERMISSIONS[self.role],
+        )

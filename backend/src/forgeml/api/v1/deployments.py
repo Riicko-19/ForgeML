@@ -41,6 +41,8 @@ from forgeml.core.errors import AppError, ErrorCategory
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
     400: {"model": ErrorEnvelope},
+    401: {"model": ErrorEnvelope},
+    403: {"model": ErrorEnvelope},
     404: {"model": ErrorEnvelope},
     409: {"model": ErrorEnvelope},
     422: {"model": ErrorEnvelope},
@@ -90,11 +92,12 @@ def create_deployment_router(services: DeploymentServices) -> APIRouter:
         summary="List deployments, newest first",
     )
     def list_deployments(
+        principal: CurrentPrincipal,
         limit: Annotated[PageLimit, Query()] = DEFAULT_PAGE_SIZE,
         cursor: Annotated[Cursor | None, Query()] = None,
     ) -> DeploymentListResponse:
         page = services.queries.list_deployments(
-            limit=limit, cursor=decode_cursor(cursor)
+            limit=limit, cursor=decode_cursor(cursor), principal=principal
         )
         return DeploymentListResponse(
             items=tuple(DeploymentResource.of(item) for item in page.items),
@@ -107,8 +110,12 @@ def create_deployment_router(services: DeploymentServices) -> APIRouter:
         responses=_ERRORS,
         summary="Read one deployment",
     )
-    def read_deployment(deployment_id: UUID) -> DeploymentResource:
-        return DeploymentResource.of(services.queries.get_deployment(deployment_id))
+    def read_deployment(
+        deployment_id: UUID, principal: CurrentPrincipal
+    ) -> DeploymentResource:
+        return DeploymentResource.of(
+            services.queries.get_deployment(deployment_id, principal)
+        )
 
     @router.post(
         "/{deployment_id}/versions",
@@ -142,8 +149,10 @@ def create_deployment_router(services: DeploymentServices) -> APIRouter:
         responses=_ERRORS,
         summary="Read one deployment version",
     )
-    def read_version(deployment_id: UUID, version_id: UUID) -> VersionResource:
-        return VersionResource.of(services.queries.get_version(version_id))
+    def read_version(
+        deployment_id: UUID, version_id: UUID, principal: CurrentPrincipal
+    ) -> VersionResource:
+        return VersionResource.of(services.queries.get_version(version_id, principal))
 
     @router.post(
         "/{deployment_id}/versions/{version_id}/activate",
@@ -209,16 +218,18 @@ def create_admin_router(service: ReconciliationService) -> APIRouter:
     )
     def reconcile(
         response: Response,
+        principal: CurrentPrincipal,
         idempotency_key: Annotated[IdempotencyKey | None, Header()] = None,
     ) -> OperationResource:
-        # No principal. A reconciliation finding says the runtime drifted from
-        # the record -- an observation the container made true on its own, not
-        # an act by whoever triggered the sweep. Attributing it to the caller
-        # would put a false claim in an append-only trail. The trigger stays
-        # traceable through the operation's correlation id and the request log.
+        # The principal authorizes the sweep; it does not attribute its
+        # findings. A reconciliation finding says the runtime drifted from the
+        # record -- an observation the container made true on its own, not an
+        # act by whoever asked to look -- so the audit rows stay SYSTEM while
+        # ADMIN decides who may ask.
         operation = service.reconcile(
             idempotency_key=_require_key(idempotency_key),
             correlation_id=_correlation_id(),
+            principal=principal,
         )
         response.headers["Location"] = f"/v1/operations/{operation.id}"
         return OperationResource.of(operation)

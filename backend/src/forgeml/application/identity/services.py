@@ -25,6 +25,7 @@ from forgeml.domain.identity.models import (
     ApiKey,
     AuthenticationContext,
     AuthenticationMethod,
+    Role,
 )
 
 UnitOfWorkFactory = Callable[[], UnitOfWork]
@@ -139,11 +140,18 @@ class ApiKeyAdministration:
         self._unit_of_work = unit_of_work
         self._clock = clock
 
-    def create(self, name: str, expires_in_days: int | None = None) -> str:
-        """Mint a key and return its token, which is displayed exactly once.
+    def create(
+        self,
+        name: str,
+        role: Role,
+        expires_in_days: int | None = None,
+    ) -> str:
+        """Mint a key with a role and return its token, displayed exactly once.
 
         Only the digest is stored, so this return value is the sole moment the
-        credential exists in recoverable form (ADR-026).
+        credential exists in recoverable form (ADR-026). `role` is required:
+        defaulting it would default to either too much authority or a broken
+        credential, and both are worse than an explicit choice (ADR-027).
         """
 
         now = self._clock()
@@ -154,6 +162,7 @@ class ApiKeyAdministration:
             name=name,
             secret_sha256=generated.secret_sha256,
             created_at=now,
+            role=role,
             expires_at=(
                 now + timedelta(days=expires_in_days)
                 if expires_in_days is not None
@@ -169,6 +178,7 @@ class ApiKeyAdministration:
                 "event": "api_key_created",
                 "key_id": key.key_id,
                 "name": key.name,
+                "role": key.role.value,
             },
         )
         return generated.token

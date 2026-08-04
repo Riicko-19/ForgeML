@@ -33,6 +33,7 @@ from forgeml.application.deployment.support import (
     missing,
     not_accepted,
 )
+from forgeml.application.identity.authorization import authorize
 from forgeml.domain.audit.models import AuditEvent
 from forgeml.domain.deployment.models import (
     Deployment,
@@ -53,7 +54,7 @@ from forgeml.domain.deployment.rules import (
     mark_ready,
     mark_stopped,
 )
-from forgeml.domain.identity.models import Principal
+from forgeml.domain.identity.models import Permission, Principal
 from forgeml.domain.operations.models import Operation, OperationFailure, OperationType
 from forgeml.domain.package.generator import generate
 from forgeml.domain.package.models import InferenceContract
@@ -83,6 +84,7 @@ class DeploymentLifecycleService(OperationAwareService):
     def create_deployment(
         self, name: str, correlation_id: UUID, principal: Principal
     ) -> Deployment:
+        authorize(principal, Permission.WRITE)
         with self._unit_of_work() as uow:
             deployment = uow.deployments.create_deployment(name, DesiredState.RUNNING)
             uow.audit.record(
@@ -110,6 +112,7 @@ class DeploymentLifecycleService(OperationAwareService):
     ) -> Operation:
         """Build and start a new version of an accepted package."""
 
+        authorize(principal, Permission.WRITE)
         with self._unit_of_work() as uow:
             if uow.deployments.find_deployment(deployment_id) is None:
                 raise missing("deployment")
@@ -151,6 +154,7 @@ class DeploymentLifecycleService(OperationAwareService):
     ) -> Operation:
         """Stop a READY version and remove its container."""
 
+        authorize(principal, Permission.WRITE)
         with self._unit_of_work() as uow:
             version = uow.deployments.find_version(version_id)
             if version is None:

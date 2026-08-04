@@ -559,6 +559,7 @@ class SqlAlchemyApiKeyStore:
                 name=key.name,
                 secret_sha256=key.secret_sha256,
                 created_at=key.created_at,
+                role=key.role.value,
                 expires_at=key.expires_at,
             )
         )

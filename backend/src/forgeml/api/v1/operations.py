@@ -7,6 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
+from forgeml.api.authentication import CurrentPrincipal
 from forgeml.api.schemas import ErrorEnvelope
 from forgeml.api.v1.schemas import OperationResource
 from forgeml.application.operations.services import OperationService
@@ -16,6 +17,8 @@ from forgeml.application.operations.services import OperationService
 # handler actually returns the frozen ForgeML envelope -- so a client generated
 # from the published schema would parse the wrong body.
 _ERRORS: dict[int | str, dict[str, Any]] = {
+    401: {"model": ErrorEnvelope},
+    403: {"model": ErrorEnvelope},
     404: {"model": ErrorEnvelope},
     422: {"model": ErrorEnvelope},
     500: {"model": ErrorEnvelope},
@@ -34,7 +37,9 @@ def create_operation_router(service: OperationService) -> APIRouter:
         responses=_ERRORS,
         summary="Poll a durable operation",
     )
-    def read_operation(operation_id: UUID) -> OperationResource:
-        return OperationResource.of(service.get(operation_id))
+    def read_operation(
+        operation_id: UUID, principal: CurrentPrincipal
+    ) -> OperationResource:
+        return OperationResource.of(service.get(operation_id, principal))
 
     return router

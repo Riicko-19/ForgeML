@@ -18,8 +18,10 @@ from uuid import UUID
 from jsonschema import Draft202012Validator
 
 from forgeml.application.deployment.queries import DeploymentQueryService
+from forgeml.application.identity.authorization import authorize
 from forgeml.core.errors import AppError, ErrorCategory
 from forgeml.domain.deployment.ports import RuntimeManager, RuntimeUnavailable
+from forgeml.domain.identity.models import Permission, Principal
 from forgeml.domain.routing.ports import (
     PredictionGateway,
     PredictionUnavailable,
@@ -40,8 +42,12 @@ class RouteManager:
         self._runtime = runtime
         self._gateway = gateway
 
-    def predict(self, name: str, payload: Any, correlation_id: UUID) -> Any:
+    def predict(
+        self, name: str, payload: Any, correlation_id: UUID, principal: Principal
+    ) -> Any:
         """Forward one prediction to the deployment's active version."""
+
+        authorize(principal, Permission.PREDICT)
 
         target = self._deployments.resolve_active_target(name)
         if target is None:

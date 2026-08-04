@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from forgeml.application.identity.services import ApiKeyAdministration
 from forgeml.core.config import ConfigurationFailure, load_settings
 from forgeml.core.errors import AppError
+from forgeml.domain.identity.models import ROLE_PERMISSIONS, Role
 from forgeml.infrastructure.database.provider import DatabaseProvider
 
 _CREATED = """\
@@ -16,6 +17,7 @@ API key created.
 
   key id  {key_id}
   name    {name}
+  role    {role}  ({permissions})
 
   {token}
 
@@ -29,9 +31,18 @@ def _provider() -> DatabaseProvider:
 
 
 def _create(admin: ApiKeyAdministration, args: argparse.Namespace) -> int:
-    token = admin.create(name=args.name, expires_in_days=args.expires_days)
+    role = Role(args.role)
+    token = admin.create(name=args.name, role=role, expires_in_days=args.expires_days)
     key_id = token.split("_")[1]
-    print(_CREATED.format(key_id=key_id, name=args.name, token=token))
+    print(
+        _CREATED.format(
+            key_id=key_id,
+            name=args.name,
+            role=role.value,
+            permissions=", ".join(sorted(ROLE_PERMISSIONS[role])),
+            token=token,
+        )
+    )
     return 0
 
 
@@ -42,7 +53,7 @@ def _list(admin: ApiKeyAdministration, _: argparse.Namespace) -> int:
             "No API keys. Create one with: python -m forgeml.identity create --name X"
         )
         return 0
-    print(f"{'KEY ID':<18}{'NAME':<24}{'STATE':<10}{'LAST USED':<22}")
+    print(f"{'KEY ID':<18}{'NAME':<24}{'ROLE':<12}{'STATE':<10}{'LAST USED':<22}")
     for key in keys:
         if key.revoked_at is not None:
             state = "revoked"
@@ -51,7 +62,10 @@ def _list(admin: ApiKeyAdministration, _: argparse.Namespace) -> int:
         else:
             state = "active"
         last_used = key.last_used_at.isoformat() if key.last_used_at else "never"
-        print(f"{key.key_id:<18}{key.name:<24}{state:<10}{last_used:<22}")
+        print(
+            f"{key.key_id:<18}{key.name:<24}{key.role.value:<12}"
+            f"{state:<10}{last_used:<22}"
+        )
     return 0
 
 
@@ -70,6 +84,16 @@ def _parser() -> argparse.ArgumentParser:
 
     create = commands.add_parser("create", help="Mint a key and print it once")
     create.add_argument("--name", required=True, help="What this key is for")
+    # Required, with no default. Choosing a role is the whole point of ADR-027,
+    # and a default would be the one nobody thinks about -- which is how every
+    # key ends up an admin key again.
+    create.add_argument(
+        "--role",
+        required=True,
+        choices=[role.value for role in Role],
+        help="admin: everything | deployer: read+write+predict | "
+        "reader: read only | predictor: predict only",
+    )
     create.add_argument(
         "--expires-days",
         type=int,

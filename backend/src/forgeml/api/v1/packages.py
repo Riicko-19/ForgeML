@@ -27,6 +27,8 @@ from forgeml.core.errors import AppError, ErrorCategory
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
     400: {"model": ErrorEnvelope},
+    401: {"model": ErrorEnvelope},
+    403: {"model": ErrorEnvelope},
     404: {"model": ErrorEnvelope},
     409: {"model": ErrorEnvelope},
     422: {"model": ErrorEnvelope},
@@ -101,10 +103,13 @@ def create_package_router(service: PackageService) -> APIRouter:
         summary="List packages, newest first",
     )
     def list_packages(
+        principal: CurrentPrincipal,
         limit: Annotated[PageLimit, Query()] = DEFAULT_PAGE_SIZE,
         cursor: Annotated[Cursor | None, Query()] = None,
     ) -> PackageListResponse:
-        page = service.list(limit=limit, cursor=decode_cursor(cursor))
+        page = service.list(
+            limit=limit, cursor=decode_cursor(cursor), principal=principal
+        )
         return PackageListResponse(
             items=tuple(PackageSummary.of(item) for item in page.items),
             next_cursor=encode_cursor(page.next_cursor),
@@ -116,7 +121,7 @@ def create_package_router(service: PackageService) -> APIRouter:
         responses=_ERRORS,
         summary="Read one package with its validation findings",
     )
-    def read_package(package_id: UUID) -> PackageResource:
-        return PackageResource.of(service.get(package_id))
+    def read_package(package_id: UUID, principal: CurrentPrincipal) -> PackageResource:
+        return PackageResource.of(service.get(package_id, principal))
 
     return router

@@ -19,9 +19,11 @@ from forgeml.application.deployment.support import (
     OperationAwareService,
     UnitOfWorkFactory,
 )
+from forgeml.application.identity.authorization import authorize
 from forgeml.domain.audit.models import ActorType, AuditEvent
 from forgeml.domain.deployment.models import DeploymentVersion
 from forgeml.domain.deployment.ports import RuntimeManager, RuntimeUnavailable
+from forgeml.domain.identity.models import Permission, Principal
 from forgeml.domain.operations.models import Operation, OperationType
 
 
@@ -42,8 +44,17 @@ class ReconciliationService(OperationAwareService):
         super().__init__(unit_of_work)
         self._runtime = runtime
 
-    def reconcile(self, idempotency_key: str, correlation_id: UUID) -> Operation:
-        """Compare runtime resources against records and record mismatches."""
+    def reconcile(
+        self, idempotency_key: str, correlation_id: UUID, principal: Principal
+    ) -> Operation:
+        """Compare runtime resources against records and record mismatches.
+
+        Authorization uses the caller; attribution does not. The findings this
+        sweep records stay SYSTEM because the runtime drifted on its own, but
+        deciding *who may ask for a sweep* is still a question about the caller.
+        """
+
+        authorize(principal, Permission.ADMIN)
 
         with self._unit_of_work() as uow:
             operation = uow.operations.begin(
