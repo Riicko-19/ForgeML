@@ -7,13 +7,13 @@ import dataclasses
 import pytest
 
 from forgeml.core.config import PackageLimits
-from forgeml.domain.package.models import (
+from forgeml.features.packages.domain.models import (
     ArchiveEntry,
     ArchiveInspection,
     Finding,
     ValidationState,
 )
-from forgeml.domain.package.rules import (
+from forgeml.features.packages.domain.rules import (
     MAX_FINDINGS,
     asset_checksum_findings,
     unreadable_archive,

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import hashlib
 
-from forgeml.domain.package.analyzer import analyze
-from forgeml.domain.package.generator import (
+from forgeml.features.packages.domain.analyzer import analyze
+from forgeml.features.packages.domain.generator import (
     DEFAULT_RUNTIME_IMAGE,
     GENERATOR_VERSION,
     generate,
 )
-from forgeml.domain.package.models import InferenceContract, ManifestV1
+from forgeml.features.packages.domain.models import InferenceContract, ManifestV1
 from tests.packages import manifest
 
 CHECKSUM = "a" * 64

@@ -17,20 +17,22 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from forgeml.api.error_handlers import register_error_handlers
-from forgeml.api.middleware import RequestContextMiddleware
-from forgeml.api.v1.deployments import create_deployment_router
-from forgeml.api.v1.predictions import create_prediction_router
-from forgeml.application.deployment.services import DeploymentServices
-from forgeml.application.routing.services import RouteManager
-from forgeml.domain.deployment.models import ResourcePolicy
-from forgeml.domain.package.analyzer import analyze
-from forgeml.domain.package.models import (
+from forgeml.features.deployments.api.routes import create_deployment_router
+from forgeml.features.deployments.domain.models import ResourcePolicy
+from forgeml.features.deployments.use_cases.services import DeploymentServices
+from forgeml.features.packages.domain.analyzer import analyze
+from forgeml.features.packages.domain.models import (
     ManifestV1,
     PackageValidation,
     ValidationState,
 )
-from forgeml.domain.routing.ports import PredictionUpstreamError
+from forgeml.features.predictions.api.routes import create_prediction_router
+from forgeml.features.predictions.interfaces.prediction_gateway import (
+    PredictionUpstreamError,
+)
+from forgeml.features.predictions.use_cases.route_manager import RouteManager
+from forgeml.shared.api.error_handlers import register_error_handlers
+from forgeml.shared.api.request_context import RequestContextMiddleware
 from tests.fake_runtime import FakeRuntimeManager
 from tests.fakes import InMemoryUnitOfWork
 from tests.packages import VALID_MANIFEST

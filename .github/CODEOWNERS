@@ -8,7 +8,8 @@
 *                                   @Riicko-19
 
 # Frozen module surfaces. Changing these requires an ADR (ADR-014).
-/backend/src/forgeml/domain/        @Riicko-19
+/backend/src/forgeml/features/*/domain/      @Riicko-19
+/backend/src/forgeml/features/*/interfaces/  @Riicko-19
 /backend/migrations/                @Riicko-19
 
 # The boundaries. If these tests change, the architecture changed.

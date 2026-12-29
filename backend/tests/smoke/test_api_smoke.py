@@ -31,11 +31,11 @@ from typing import Any
 import httpx
 import pytest
 
-from forgeml.application.identity.services import ApiKeyAdministration
 from forgeml.core.config import load_settings
-from forgeml.domain.identity.models import Role
-from forgeml.infrastructure.database.provider import DatabaseProvider
-from tests.integration.api.conftest import database_url
+from forgeml.features.identity.domain.models import Role
+from forgeml.features.identity.use_cases.api_keys import ApiKeyAdministration
+from forgeml.shared.database.provider import DatabaseProvider
+from tests.database import database_url
 
 EXAMPLE = Path(__file__).parents[3] / "examples" / "hello-model.forge"
 

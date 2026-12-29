@@ -9,10 +9,10 @@ from contextlib import suppress
 import pytest
 from starlette.types import Message, Receive, Scope, Send
 
-from forgeml.api.middleware import RequestContextMiddleware
 from forgeml.core.config import AppSettings
 from forgeml.core.correlation import current_request_id
 from forgeml.core.logging import JsonEventFormatter
+from forgeml.shared.api.request_context import RequestContextMiddleware
 from tests.support import ASGITestClient, stub_application
 
 

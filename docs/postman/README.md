@@ -106,6 +106,7 @@ ADR-011 requires exact `name==version` pins; a range is not reproducible.
 | Symptom | Meaning |
 | --- | --- |
 | `503 dependency_unavailable` on `/readyz` | PostgreSQL is down or `FORGEML_DATABASE_URL` is unset. Run `make db && make migrate`. |
+| `503 database_migration_required` on `/readyz` | The database schema does not match this version of ForgeML. Run `make migrate`. |
 | `ECONNREFUSED` | The backend is not running (`make run`), or you bound a different port. |
 | `400 idempotency_key_required` | The `Idempotency-Key` header is missing or disabled. |
 | `409 idempotency_conflict` | You reused a key for a different request. Use a new key. |

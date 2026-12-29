@@ -11,7 +11,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
-from tests.integration.api.conftest import database_url
+from tests.database import database_url
 
 #: Resolved at conftest import, before any fixture can touch the environment.
 #:

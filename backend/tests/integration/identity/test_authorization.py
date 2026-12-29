@@ -17,19 +17,19 @@ from uuid import uuid4
 
 import pytest
 
-from forgeml.application.deployment.services import DeploymentServices
-from forgeml.application.operations.services import OperationService
-from forgeml.application.package.services import PackageService
-from forgeml.application.routing.services import RouteManager
 from forgeml.core.config import AppSettings, PackageLimits
 from forgeml.core.errors import AppError, ErrorCategory
-from forgeml.domain.deployment.models import ResourcePolicy
-from forgeml.domain.identity.models import (
+from forgeml.features.deployments.domain.models import ResourcePolicy
+from forgeml.features.deployments.use_cases.services import DeploymentServices
+from forgeml.features.identity.domain.models import (
     ROLE_PERMISSIONS,
     Permission,
     Principal,
     Role,
 )
+from forgeml.features.operations.use_cases.read_operation import OperationService
+from forgeml.features.packages.use_cases.upload_package import PackageService
+from forgeml.features.predictions.use_cases.route_manager import RouteManager
 from tests.fake_runtime import FakeRuntimeManager
 from tests.fakes import InMemoryUnitOfWork
 from tests.support import ASGITestClient, principal_with, stub_application

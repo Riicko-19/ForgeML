@@ -10,9 +10,16 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from forgeml.application.identity.services import ApiKeyAdministration, ApiKeyVerifier
-from forgeml.domain.identity import credentials
-from forgeml.domain.identity.models import ActorType, AuthenticationMethod, Role
+from forgeml.features.identity.domain import credentials
+from forgeml.features.identity.domain.models import (
+    ActorType,
+    AuthenticationMethod,
+    Role,
+)
+from forgeml.features.identity.use_cases.api_keys import (
+    ApiKeyAdministration,
+    ApiKeyVerifier,
+)
 from tests.fakes import InMemoryUnitOfWork
 
 NOW = datetime(2026, 7, 18, 12, 0, tzinfo=UTC)

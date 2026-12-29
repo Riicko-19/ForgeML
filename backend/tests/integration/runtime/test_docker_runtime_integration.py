@@ -22,18 +22,20 @@ from shutil import which
 import pytest
 
 from forgeml.core.config import PackageLimits
-from forgeml.domain.deployment.models import ResourcePolicy
-from forgeml.domain.package.analyzer import analyze
-from forgeml.domain.package.generator import GeneratedBuildContext, generate
-from forgeml.domain.package.models import ManifestV1
-from forgeml.infrastructure.package.zip_archive import ZipArchiveReader
-from forgeml.infrastructure.runtime.docker import (
+from forgeml.features.deployments.adapters.docker_runtime import (
     LABEL_MANAGED,
     DockerRuntimeManager,
     RuntimeSettings,
     image_ref,
 )
-from forgeml.infrastructure.storage.artifact_store import FilesystemArtifactStore
+from forgeml.features.deployments.domain.models import ResourcePolicy
+from forgeml.features.packages.adapters.filesystem_artifact_store import (
+    FilesystemArtifactStore,
+)
+from forgeml.features.packages.adapters.zip_archive import ZipArchiveReader
+from forgeml.features.packages.domain.analyzer import analyze
+from forgeml.features.packages.domain.generator import GeneratedBuildContext, generate
+from forgeml.features.packages.domain.models import ManifestV1
 from tests.packages import build_forge
 from tests.packages import manifest as make_manifest
 
@@ -173,7 +175,9 @@ def test_build_failure_surfaces_no_raw_output(
         files={**context.files, "Dockerfile": "FROM forgeml/does-not-exist:0\n"},
         identity="broken" + context.identity,
     )
-    from forgeml.domain.deployment.ports import RuntimeExecutionError
+    from forgeml.features.deployments.interfaces.runtime_manager import (
+        RuntimeExecutionError,
+    )
 
     with pytest.raises(RuntimeExecutionError) as caught:
         manager.build(uuid.uuid4(), broken, checksum, ResourcePolicy())

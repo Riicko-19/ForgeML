@@ -6,15 +6,15 @@ from uuid import uuid4
 
 import pytest
 
-from forgeml.domain.deployment.models import ResourcePolicy
-from forgeml.domain.deployment.ports import (
+from forgeml.features.deployments.domain.models import ResourcePolicy
+from forgeml.features.deployments.interfaces.runtime_manager import (
     RuntimeExecutionError,
     RuntimeUnavailable,
 )
-from forgeml.domain.operations.models import OperationFailure
-from forgeml.domain.package.analyzer import analyze
-from forgeml.domain.package.generator import generate
-from forgeml.domain.package.models import ManifestV1
+from forgeml.features.operations.domain.models import OperationFailure
+from forgeml.features.packages.domain.analyzer import analyze
+from forgeml.features.packages.domain.generator import generate
+from forgeml.features.packages.domain.models import ManifestV1
 from tests.fake_runtime import FakeRuntimeManager
 from tests.packages import VALID_MANIFEST
 

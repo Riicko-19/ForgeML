@@ -15,15 +15,18 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import create_engine, text
 
-from forgeml.application.package.services import PackageService
 from forgeml.core.config import PackageLimits, load_settings
 from forgeml.core.errors import AppError, ErrorCategory
-from forgeml.domain.operations.models import OperationState, OperationType
-from forgeml.domain.package.ports import StoredArtifact
-from forgeml.infrastructure.database.provider import DatabaseProvider
-from forgeml.infrastructure.package.zip_archive import ZipArchiveReader
-from forgeml.infrastructure.storage.artifact_store import FilesystemArtifactStore
-from tests.integration.api.conftest import TABLES, database_url
+from forgeml.features.operations.domain.models import OperationState, OperationType
+from forgeml.features.packages.adapters.filesystem_artifact_store import (
+    FilesystemArtifactStore,
+)
+from forgeml.features.packages.adapters.zip_archive import ZipArchiveReader
+from forgeml.features.packages.interfaces.artifact_store import StoredArtifact
+from forgeml.features.packages.use_cases.upload_package import PackageService
+from forgeml.shared.database.provider import DatabaseProvider
+from tests.database import database_url
+from tests.integration.api.conftest import TABLES
 from tests.packages import build_forge
 from tests.support import TEST_PRINCIPAL
 

@@ -6,11 +6,11 @@ import argparse
 import sys
 from collections.abc import Sequence
 
-from forgeml.application.identity.services import ApiKeyAdministration
 from forgeml.core.config import ConfigurationFailure, load_settings
 from forgeml.core.errors import AppError
-from forgeml.domain.identity.models import ROLE_PERMISSIONS, Role
-from forgeml.infrastructure.database.provider import DatabaseProvider
+from forgeml.features.identity.domain.models import ROLE_PERMISSIONS, Role
+from forgeml.features.identity.use_cases.api_keys import ApiKeyAdministration
+from forgeml.shared.database.provider import DatabaseProvider
 
 _CREATED = """\
 API key created.

@@ -17,18 +17,21 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from forgeml.api.error_handlers import register_error_handlers
-from forgeml.api.middleware import RequestContextMiddleware
-from forgeml.api.v1.deployments import create_admin_router, create_deployment_router
-from forgeml.api.v1.operations import create_operation_router
-from forgeml.application.deployment.services import DeploymentServices
-from forgeml.application.operations.services import OperationService
-from forgeml.domain.package.analyzer import analyze
-from forgeml.domain.package.models import (
+from forgeml.features.deployments.api.routes import (
+    create_admin_router,
+    create_deployment_router,
+)
+from forgeml.features.deployments.use_cases.services import DeploymentServices
+from forgeml.features.operations.api.routes import create_operation_router
+from forgeml.features.operations.use_cases.read_operation import OperationService
+from forgeml.features.packages.domain.analyzer import analyze
+from forgeml.features.packages.domain.models import (
     ManifestV1,
     PackageValidation,
     ValidationState,
 )
+from forgeml.shared.api.error_handlers import register_error_handlers
+from forgeml.shared.api.request_context import RequestContextMiddleware
 from tests.fake_runtime import FakeRuntimeManager
 from tests.fakes import InMemoryUnitOfWork
 from tests.packages import VALID_MANIFEST

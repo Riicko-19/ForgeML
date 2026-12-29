@@ -19,7 +19,8 @@ from sqlalchemy import create_engine, text
 
 from forgeml.core.composition import create_application
 from forgeml.core.config import load_settings
-from tests.integration.api.conftest import TABLES, database_url
+from tests.database import database_url
+from tests.integration.api.conftest import TABLES
 from tests.packages import build_forge, manifest
 from tests.support import ASGITestClient, credential_for
 

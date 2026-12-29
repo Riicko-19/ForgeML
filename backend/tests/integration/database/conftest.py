@@ -7,7 +7,6 @@ the code that ships.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterator
 
 import pytest
@@ -16,9 +15,9 @@ from alembic.config import Config
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from forgeml.infrastructure.database.engine import create_session_factory
+from forgeml.shared.database.engine import create_session_factory
+from tests.database import database_url
 
-DEFAULT_URL = "postgresql+psycopg://forgeml:forgeml@127.0.0.1:55432/forgeml"
 TABLES = (
     "audit_events",
     "package_validations",
@@ -27,10 +26,6 @@ TABLES = (
     "deployments",
     "packages",
 )
-
-
-def database_url() -> str:
-    return os.environ.get("FORGEML_TEST_DATABASE_URL", DEFAULT_URL)
 
 
 @pytest.fixture(scope="session")

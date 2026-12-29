@@ -16,11 +16,11 @@ from typing import Any, ClassVar
 
 import pytest
 
-from forgeml.domain.routing.ports import (
+from forgeml.features.predictions.adapters.http_gateway import HttpPredictionGateway
+from forgeml.features.predictions.interfaces.prediction_gateway import (
     PredictionUnavailable,
     PredictionUpstreamError,
 )
-from forgeml.infrastructure.runtime.http_gateway import HttpPredictionGateway
 
 
 class _Handler(BaseHTTPRequestHandler):

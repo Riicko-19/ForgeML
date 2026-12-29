@@ -11,7 +11,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from forgeml.core.config import load_settings
-from forgeml.infrastructure.database.models import Base
+from forgeml.shared.database.tables import Base
 
 config = context.config
 target_metadata = Base.metadata
