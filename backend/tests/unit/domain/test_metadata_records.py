@@ -6,9 +6,13 @@ from uuid import uuid4
 
 import pytest
 
-from forgeml.domain.audit.models import MAX_METADATA_ENTRIES, ActorType, AuditEvent
-from forgeml.domain.operations.models import OperationState
-from forgeml.domain.package.models import PackageState, ValidationState
+from forgeml.features.audit.domain.models import (
+    MAX_METADATA_ENTRIES,
+    ActorType,
+    AuditEvent,
+)
+from forgeml.features.operations.domain.models import OperationState
+from forgeml.features.packages.domain.models import PackageState, ValidationState
 
 
 def event(**overrides: object) -> AuditEvent:

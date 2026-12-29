@@ -10,13 +10,13 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from forgeml.core.errors import AppError
-from forgeml.domain.deployment.models import DesiredState
-from forgeml.domain.operations.models import OperationState, OperationType
-from forgeml.infrastructure.database.repositories import (
+from forgeml.features.deployments.adapters.repository import (
     SqlAlchemyDeploymentRepository,
-    SqlAlchemyOperationStore,
-    SqlAlchemyPackageCatalog,
 )
+from forgeml.features.deployments.domain.models import DesiredState
+from forgeml.features.operations.adapters.repository import SqlAlchemyOperationStore
+from forgeml.features.operations.domain.models import OperationState, OperationType
+from forgeml.features.packages.adapters.repository import SqlAlchemyPackageCatalog
 
 VALIDATE = OperationType.PACKAGE_VALIDATE
 SHA = "c" * 64

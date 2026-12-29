@@ -13,8 +13,8 @@ import pytest
 from sqlalchemy import text
 
 from forgeml.core.config import Environment, load_settings
-from forgeml.infrastructure.database.engine import create_database_engine
-from tests.integration.database.conftest import database_url
+from forgeml.shared.database.engine import create_database_engine
+from tests.database import database_url
 
 
 @pytest.fixture(autouse=True)

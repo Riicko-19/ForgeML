@@ -231,22 +231,22 @@ violated.
 
 ```mermaid
 flowchart TB
-    subgraph API["forgeml.api — transport"]
+    subgraph API["api — transport"]
         MW["AuthenticationMiddleware<br/>reads the header"]
         DEP["CurrentPrincipal<br/>FastAPI dependency"]
         CTX["core.principal<br/>contextvar"]
     end
-    subgraph APP["forgeml.application — use cases"]
+    subgraph APP["use_cases"]
         VER["ApiKeyVerifier"]
         ADM["ApiKeyAdministration"]
         SVC["Deployment / Package services<br/>receive Principal as an argument"]
     end
-    subgraph DOM["forgeml.domain — policy"]
+    subgraph DOM["domain — policy"]
         MOD["identity.models<br/>Principal, ApiKey"]
         CRED["identity.credentials<br/>generate / parse / hash"]
         PORT["identity.ports<br/>CredentialVerifier, ApiKeyStore"]
     end
-    subgraph INF["forgeml.infrastructure — providers"]
+    subgraph INF["adapters — providers"]
         REPO["SqlAlchemyApiKeyStore"]
     end
 
@@ -268,11 +268,11 @@ flowchart TB
 
 **No arrow points upward.** Three architecture tests hold this mechanically rather than by review:
 
-- No `forgeml.application` or `forgeml.domain` module may import `starlette`, `fastapi`,
-  `forgeml.api`, or `forgeml.core.principal`.
-- `forgeml.domain.identity.credentials` is importable only from within the identity domain — a
+- No `use_cases`, `domain` or `interfaces` module may import `starlette`, `fastapi`,
+  or anything from an `api` folder.
+- `features/identity/domain/credentials.py` is importable only from within the identity domain — a
   service that can hash a secret is one refactor from verifying one.
-- `core.principal` has exactly one reader: `api/authentication.py`.
+- `features/identity/api/request_identity.py` has exactly one reader: `authentication.py` beside it.
 
 That last rule is the subtle one. Services take a `Principal` **as an argument**. If a service
 read the contextvar instead, it would look pure while behaving differently depending on an ambient

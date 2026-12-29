@@ -2,18 +2,13 @@
 
 from __future__ import annotations
 
-import os
-
 import pytest
 from alembic import command
 from alembic.config import Config
 
-DEFAULT_URL = "postgresql+psycopg://forgeml:forgeml@127.0.0.1:55432/forgeml"
+from tests.database import database_url
+
 TABLES = ("audit_events", "package_validations", "operations", "packages")
-
-
-def database_url() -> str:
-    return os.environ.get("FORGEML_TEST_DATABASE_URL", DEFAULT_URL)
 
 
 @pytest.fixture(scope="session")

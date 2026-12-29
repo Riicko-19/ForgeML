@@ -67,7 +67,7 @@ make verify            # the gate — must be green before pushing
 
 **Watch for silent skips.** Docker-dependent integration tests skip when the
 daemon is unreachable, and a skip looks like a pass in the summary. If you
-touched `infrastructure/runtime`, confirm Docker is running.
+touched `features/deployments/adapters`, confirm Docker is running.
 
 ---
 

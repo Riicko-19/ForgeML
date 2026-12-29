@@ -11,9 +11,9 @@ import pytest
 
 from forgeml.core.config import AppSettings, ConfigurationFailure, Environment
 from forgeml.core.errors import ErrorDetail
-from forgeml.domain.package.models import ManifestV1
-from forgeml.infrastructure.database.engine import create_database_engine
-from forgeml.infrastructure.database.mappers import (
+from forgeml.features.packages.domain.models import ManifestV1
+from forgeml.shared.database.engine import create_database_engine
+from forgeml.shared.database.mappers import (
     finding_from_json,
     finding_to_json,
     manifest_to_json,

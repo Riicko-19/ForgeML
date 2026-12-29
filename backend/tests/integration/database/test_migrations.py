@@ -11,10 +11,10 @@ from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import Engine, create_engine, inspect, text
 
-from forgeml.infrastructure.database.engine import create_session_factory
-from forgeml.infrastructure.database.models import Base
-from forgeml.infrastructure.database.unit_of_work import SqlAlchemyUnitOfWork
-from tests.integration.database.conftest import database_url
+from forgeml.shared.database.engine import create_session_factory
+from forgeml.shared.database.tables import Base
+from forgeml.shared.database.unit_of_work import SqlAlchemyUnitOfWork
+from tests.database import database_url
 
 EXPECTED_TABLES = {
     "packages",

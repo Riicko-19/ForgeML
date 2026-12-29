@@ -18,17 +18,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from forgeml.core.config import PackageLimits
-from forgeml.domain.deployment.models import ResourcePolicy
-from forgeml.domain.deployment.ports import (
-    BuiltImage,
-    RuntimeExecutionError,
-    RuntimeStatus,
-    RuntimeUnavailable,
-)
-from forgeml.domain.package.generator import generate
-from forgeml.domain.package.models import InferenceContract
-from forgeml.infrastructure.package.zip_archive import ZipArchiveReader
-from forgeml.infrastructure.runtime.docker import (
+from forgeml.features.deployments.adapters.docker_runtime import (
     LABEL_MANAGED,
     LABEL_VERSION,
     CliResult,
@@ -40,6 +30,16 @@ from forgeml.infrastructure.runtime.docker import (
     run_args,
     status_from_inspect,
 )
+from forgeml.features.deployments.domain.models import ResourcePolicy
+from forgeml.features.deployments.interfaces.runtime_manager import (
+    BuiltImage,
+    RuntimeExecutionError,
+    RuntimeStatus,
+    RuntimeUnavailable,
+)
+from forgeml.features.packages.adapters.zip_archive import ZipArchiveReader
+from forgeml.features.packages.domain.generator import generate
+from forgeml.features.packages.domain.models import InferenceContract
 from tests.packages import build_forge
 
 Handler = Callable[[list[str]], CliResult]

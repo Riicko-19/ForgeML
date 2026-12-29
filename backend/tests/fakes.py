@@ -16,29 +16,30 @@ from types import TracebackType
 from typing import Any
 from uuid import UUID, uuid4
 
-from forgeml.application.unit_of_work import UnitOfWork
 from forgeml.core.errors import AppError, ErrorCategory
-from forgeml.domain.audit.models import AuditEvent
-from forgeml.domain.deployment.models import (
+from forgeml.features.audit.domain.models import AuditEvent
+from forgeml.features.deployments.domain.models import (
     Deployment,
     DeploymentVersion,
     DesiredState,
+    VersionState,
 )
-from forgeml.domain.deployment.ports import DeploymentPage
-from forgeml.domain.identity.models import ApiKey
-from forgeml.domain.operations.models import (
+from forgeml.features.deployments.interfaces.deployment_repository import DeploymentPage
+from forgeml.features.identity.domain.models import ApiKey
+from forgeml.features.operations.domain.models import (
     MAX_ATTEMPTS,
     Operation,
     OperationFailure,
     OperationState,
     OperationType,
 )
-from forgeml.domain.package.models import (
+from forgeml.features.packages.domain.models import (
     Package,
     PackageState,
     PackageValidation,
 )
-from forgeml.domain.package.ports import PackagePage
+from forgeml.features.packages.interfaces.package_catalog import PackagePage
+from forgeml.shared.interfaces.unit_of_work import UnitOfWork
 
 
 class _Clock:
@@ -393,6 +394,10 @@ class InMemoryDeploymentRepository:
             if item.deployment_id == deployment_id
         ]
         return tuple(sorted(versions, key=lambda item: item.attempt, reverse=True))
+
+    def list_live_versions(self) -> tuple[DeploymentVersion, ...]:
+        live = (VersionState.READY, VersionState.ACTIVE)
+        return tuple(item for item in self._versions.values() if item.state in live)
 
     def save_version(self, version: DeploymentVersion) -> None:
         if version.id not in self._versions:

@@ -17,6 +17,7 @@ dependencies = [
   "pydantic==2.13.4",
   "python-multipart==0.0.32",
   "pyyaml==6.0.3",
+  "referencing==0.37.0",
   "sqlalchemy==2.0.51",
   "uvicorn==0.51.0",
 ]

@@ -16,11 +16,9 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from forgeml.domain.operations.models import OperationType
-from forgeml.infrastructure.database.repositories import (
-    SqlAlchemyOperationStore,
-    SqlAlchemyPackageCatalog,
-)
+from forgeml.features.operations.adapters.repository import SqlAlchemyOperationStore
+from forgeml.features.operations.domain.models import OperationType
+from forgeml.features.packages.adapters.repository import SqlAlchemyPackageCatalog
 
 SHA = "e" * 64
 VALIDATE = OperationType.PACKAGE_VALIDATE

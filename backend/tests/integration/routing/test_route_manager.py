@@ -15,20 +15,20 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from forgeml.application.deployment.services import DeploymentServices
-from forgeml.application.routing.services import RouteManager
 from forgeml.core.errors import AppError, ErrorCategory
-from forgeml.domain.deployment.models import ResourcePolicy
-from forgeml.domain.package.analyzer import analyze
-from forgeml.domain.package.models import (
+from forgeml.features.deployments.domain.models import ResourcePolicy
+from forgeml.features.deployments.use_cases.services import DeploymentServices
+from forgeml.features.packages.domain.analyzer import analyze
+from forgeml.features.packages.domain.models import (
     ManifestV1,
     PackageValidation,
     ValidationState,
 )
-from forgeml.domain.routing.ports import (
+from forgeml.features.predictions.interfaces.prediction_gateway import (
     PredictionUnavailable,
     PredictionUpstreamError,
 )
+from forgeml.features.predictions.use_cases.route_manager import RouteManager
 from tests.fake_runtime import FakeRuntimeManager
 from tests.fakes import InMemoryUnitOfWork
 from tests.packages import VALID_MANIFEST

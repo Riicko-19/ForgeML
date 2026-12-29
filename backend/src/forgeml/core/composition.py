@@ -2,31 +2,39 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from forgeml.api.authentication import AuthenticationMiddleware
-from forgeml.api.error_handlers import register_error_handlers
-from forgeml.api.health import create_health_router
-from forgeml.api.middleware import RequestContextMiddleware
-from forgeml.api.v1.deployments import create_admin_router, create_deployment_router
-from forgeml.api.v1.operations import create_operation_router
-from forgeml.api.v1.packages import create_package_router
-from forgeml.api.v1.predictions import create_prediction_router
-from forgeml.application.deployment.services import DeploymentServices
-from forgeml.application.identity.services import ApiKeyVerifier
-from forgeml.application.operations.services import OperationService
-from forgeml.application.package.services import PackageService
-from forgeml.application.routing.services import RouteManager
 from forgeml.core.config import AppSettings
-from forgeml.domain.identity.ports import CredentialVerifier
-from forgeml.infrastructure.database.provider import DatabaseProvider
-from forgeml.infrastructure.package.zip_archive import ZipArchiveReader
-from forgeml.infrastructure.runtime.docker import DockerRuntimeManager
-from forgeml.infrastructure.runtime.http_gateway import HttpPredictionGateway
-from forgeml.infrastructure.storage.artifact_store import FilesystemArtifactStore
+from forgeml.core.errors import AppError
+from forgeml.features.deployments.adapters.docker_runtime import DockerRuntimeManager
+from forgeml.features.deployments.api.routes import (
+    create_admin_router,
+    create_deployment_router,
+)
+from forgeml.features.deployments.use_cases.services import DeploymentServices
+from forgeml.features.identity.api.authentication import AuthenticationMiddleware
+from forgeml.features.identity.interfaces.credential_verifier import CredentialVerifier
+from forgeml.features.identity.use_cases.api_keys import ApiKeyVerifier
+from forgeml.features.operations.api.routes import create_operation_router
+from forgeml.features.operations.use_cases.read_operation import OperationService
+from forgeml.features.packages.adapters.filesystem_artifact_store import (
+    FilesystemArtifactStore,
+)
+from forgeml.features.packages.adapters.zip_archive import ZipArchiveReader
+from forgeml.features.packages.api.routes import create_package_router
+from forgeml.features.packages.use_cases.upload_package import PackageService
+from forgeml.features.predictions.adapters.http_gateway import HttpPredictionGateway
+from forgeml.features.predictions.api.routes import create_prediction_router
+from forgeml.features.predictions.use_cases.route_manager import RouteManager
+from forgeml.shared.api.body_limit import BodyLimitMiddleware
+from forgeml.shared.api.error_handlers import register_error_handlers
+from forgeml.shared.api.health import create_health_router
+from forgeml.shared.api.request_context import RequestContextMiddleware
+from forgeml.shared.database.provider import DatabaseProvider
 
 API_PREFIX = "/v1"
 
@@ -68,7 +76,11 @@ class Container:
             deployments=self.deployments.queries,
             runtime=runtime,
             gateway=HttpPredictionGateway(),
+            health_cache_seconds=2.0,
         )
+
+
+_LOGGER = logging.getLogger("forgeml.startup")
 
 
 def create_application(
@@ -91,7 +103,14 @@ def create_application(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         # Docs 11: startup fails closed when the database is unavailable. The
         # recovery sweep both performs ADR-016's crash recovery and proves the
-        # database answers, so one call satisfies both requirements.
+        # database answers. The readiness check comes first, so a database that
+        # still needs a migration is reported as that and is left untouched.
+        try:
+            container.database.check_readiness()
+        except AppError as error:
+            # Uvicorn's own report of this is suppressed as third-party output.
+            _LOGGER.error(error.message, extra={"event": "startup_refused"})
+            raise
         container.database.recover_orphaned_operations()
         yield
         container.database.dispose()
@@ -126,6 +145,13 @@ def create_application(
     # Order matters. add_middleware prepends, so the last added is outermost:
     # request context wraps authentication, which means a 401 still carries a
     # server-owned request id and is still logged like any other response.
+    # The body limit sits inside authentication, so an unauthenticated request is
+    # refused without its body being looked at.
+    app.add_middleware(
+        BodyLimitMiddleware,
+        upload_path=f"{API_PREFIX}/packages",
+        max_archive_bytes=settings.package_limits.max_archive_bytes,
+    )
     app.add_middleware(
         AuthenticationMiddleware, verifier=verifier or container.verifier
     )

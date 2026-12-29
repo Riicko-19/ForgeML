@@ -10,7 +10,7 @@ import pytest
 
 from forgeml.core.config import PackageLimits
 from forgeml.core.errors import AppError, ErrorCategory
-from forgeml.infrastructure.storage.artifact_store import (
+from forgeml.features.packages.adapters.filesystem_artifact_store import (
     FilesystemArtifactStore,
     artifact_uri,
 )

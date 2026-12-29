@@ -12,7 +12,7 @@ from collections.abc import Iterator
 import pytest
 from sqlalchemy import create_engine, text
 
-from forgeml.domain.identity import credentials
+from forgeml.features.identity.domain import credentials
 from forgeml.identity.__main__ import main
 from tests.integration.identity.conftest import TEST_DATABASE_URL
 
@@ -64,9 +64,9 @@ def test_a_created_key_authenticates(
 ) -> None:
     """The whole point: what the CLI prints is what the API accepts."""
 
-    from forgeml.application.identity.services import ApiKeyVerifier
     from forgeml.core.config import load_settings
-    from forgeml.infrastructure.database.provider import DatabaseProvider
+    from forgeml.features.identity.use_cases.api_keys import ApiKeyVerifier
+    from forgeml.shared.database.provider import DatabaseProvider
 
     main(["create", "--role", "admin", "--name", "ci"])
     token = next(
@@ -129,9 +129,9 @@ def test_list_is_helpful_when_there_are_no_keys(
 def test_revoke_stops_the_key_working(
     clean_keys: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from forgeml.application.identity.services import ApiKeyVerifier
     from forgeml.core.config import load_settings
-    from forgeml.infrastructure.database.provider import DatabaseProvider
+    from forgeml.features.identity.use_cases.api_keys import ApiKeyVerifier
+    from forgeml.shared.database.provider import DatabaseProvider
 
     main(["create", "--role", "admin", "--name", "ci"])
     token = next(

@@ -35,7 +35,7 @@ jobs:
         env:
           POSTGRES_USER: forgeml
           POSTGRES_PASSWORD: forgeml
-          POSTGRES_DB: forgeml
+          POSTGRES_DB: forgeml_test
         ports:
           - 5432:5432
         options: >-
@@ -45,7 +45,7 @@ jobs:
           --health-retries 10
 
     env:
-      FORGEML_TEST_DATABASE_URL: postgresql+psycopg://forgeml:forgeml@127.0.0.1:5432/forgeml
+      FORGEML_TEST_DATABASE_URL: postgresql+psycopg://forgeml:forgeml@127.0.0.1:5432/forgeml_test
 
     steps:
       - uses: actions/checkout@v7

@@ -12,21 +12,21 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from forgeml.application.deployment.services import DeploymentServices
 from forgeml.core.errors import AppError, ErrorCategory
-from forgeml.domain.deployment.models import (
+from forgeml.features.deployments.domain.models import (
     DeploymentVersion,
     ResourcePolicy,
     VersionState,
 )
-from forgeml.domain.operations.models import (
+from forgeml.features.deployments.use_cases.services import DeploymentServices
+from forgeml.features.operations.domain.models import (
     Operation,
     OperationFailure,
     OperationState,
 )
-from forgeml.domain.package.analyzer import analyze
-from forgeml.domain.package.generator import GeneratedBuildContext, generate
-from forgeml.domain.package.models import (
+from forgeml.features.packages.domain.analyzer import analyze
+from forgeml.features.packages.domain.generator import GeneratedBuildContext, generate
+from forgeml.features.packages.domain.models import (
     ManifestV1,
     PackageValidation,
     ValidationState,

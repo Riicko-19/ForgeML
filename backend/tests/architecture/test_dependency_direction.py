@@ -6,6 +6,37 @@ from pathlib import Path
 import pytest
 
 SOURCE = Path(__file__).parents[2] / "src" / "forgeml"
+FEATURES = SOURCE / "features"
+
+# Each feature is a folder, and the layers are folders inside it.
+API = ("api",)
+USE_CASES = ("use_cases",)
+DOMAIN = ("domain", "interfaces")
+PROVIDERS = ("adapters", "database")
+
+
+def _files(layers: tuple[str, ...]) -> list[Path]:
+    """Every module in these layers, across all features and `shared`."""
+
+    found = sorted(
+        path
+        for path in SOURCE.rglob("*.py")
+        if set(layers) & set(path.relative_to(SOURCE).parts[:-1])
+    )
+    # An empty list would skip every check below without failing anything.
+    assert found, f"no modules found for {layers}"
+    return found
+
+
+def _layer_imports(path: Path, layers: tuple[str, ...]) -> set[str]:
+    """ForgeML imports in this module that reach into one of these layers."""
+
+    return {
+        item
+        for item in _imports(path)
+        if item.startswith("forgeml.") and set(layers) & set(item.split("."))
+    }
+
 
 # Docs 05: the domain expresses policy over values. It may not reach for a
 # provider, a transport, or the filesystem, and it may not know that a .forge
@@ -21,9 +52,6 @@ DOMAIN_FORBIDDEN = (
     "os",
     "shutil",
     "tempfile",
-    "forgeml.api",
-    "forgeml.application",
-    "forgeml.infrastructure",
 )
 
 # The package owner's acceptance gate: no validation path may import, execute,
@@ -40,12 +68,7 @@ EXECUTION_FORBIDDEN = (
     "torch",
 )
 
-PACKAGE_PATHS = (
-    SOURCE / "domain" / "package",
-    SOURCE / "application" / "package",
-    SOURCE / "infrastructure" / "package",
-    SOURCE / "infrastructure" / "storage",
-)
+PACKAGE_PATHS = (FEATURES / "packages",)
 
 
 def _imports(path: Path) -> set[str]:
@@ -63,34 +86,28 @@ def test_provider_neutral_core_does_not_import_fastapi_or_api() -> None:
     for name in ("config.py", "correlation.py", "errors.py", "logging.py"):
         imports = _imports(SOURCE / "core" / name)
         assert "fastapi" not in imports
-        assert not any(item.startswith("forgeml.api") for item in imports)
+        assert _layer_imports(SOURCE / "core" / name, API) == set()
 
 
 @pytest.mark.parametrize(
-    "path", sorted((SOURCE / "api").rglob("*.py")), ids=lambda path: path.name
+    "path", _files(API), ids=lambda path: str(path.relative_to(SOURCE))
 )
 def test_api_adapts_application_and_never_reaches_a_provider(path: Path) -> None:
     """Docs 02: the API adapter may depend on application use cases, and must
     not reach a provider. It maps transport DTOs to commands; it holds no
     lifecycle rules and never touches an ORM, an artifact path, or Docker.
 
-    Module 0's original rule forbade `forgeml.application` outright, because no
+    Module 0's original rule forbade the use cases outright, because no
     application layer existed yet. Enforcing that today would contradict the
     dependency direction the FEK actually specifies.
     """
 
-    assert (
-        _violations(
-            path,
-            ("forgeml.bootstrap", "forgeml.infrastructure", "sqlalchemy", "docker"),
-        )
-        == set()
-    )
+    assert _violations(path, ("forgeml.bootstrap", "sqlalchemy", "docker")) == set()
+    assert _layer_imports(path, PROVIDERS) == set()
 
 
 def test_bootstrap_imports_core_not_api() -> None:
-    imports = _imports(SOURCE / "bootstrap.py")
-    assert not any(item.startswith("forgeml.api") for item in imports)
+    assert _layer_imports(SOURCE / "bootstrap.py", API) == set()
 
 
 def _violations(path: Path, forbidden: tuple[str, ...]) -> set[str]:
@@ -103,31 +120,36 @@ def _violations(path: Path, forbidden: tuple[str, ...]) -> set[str]:
 
 
 @pytest.mark.parametrize(
-    "path", sorted((SOURCE / "domain").rglob("*.py")), ids=lambda path: path.name
+    "path", _files(DOMAIN), ids=lambda path: str(path.relative_to(SOURCE))
 )
 def test_domain_depends_on_no_provider_transport_or_filesystem(path: Path) -> None:
     assert _violations(path, DOMAIN_FORBIDDEN) == set()
+    assert _layer_imports(path, (*API, *USE_CASES, *PROVIDERS)) == set()
 
 
 @pytest.mark.parametrize(
-    "path", sorted((SOURCE / "application").rglob("*.py")), ids=lambda path: path.name
+    "path", _files(USE_CASES), ids=lambda path: str(path.relative_to(SOURCE))
 )
 def test_application_depends_on_domain_not_providers(path: Path) -> None:
-    assert (
-        _violations(path, ("fastapi", "forgeml.api", "forgeml.infrastructure")) == set()
-    )
+    assert _violations(path, ("fastapi",)) == set()
+    assert _layer_imports(path, (*API, *PROVIDERS)) == set()
 
 
-ORM_HOME = SOURCE / "infrastructure" / "database"
+def _may_use_the_orm(path: Path) -> bool:
+    """The shared database package, and each feature's own repository."""
+
+    if SOURCE / "shared" / "database" in path.parents:
+        return True
+    return path.name == "repository.py" and path.parent.name == "adapters"
 
 
 @pytest.mark.parametrize(
     "path",
-    sorted(item for item in SOURCE.rglob("*.py") if ORM_HOME not in item.parents),
+    sorted(item for item in SOURCE.rglob("*.py") if not _may_use_the_orm(item)),
     ids=lambda path: str(path.relative_to(SOURCE)),
 )
 def test_sqlalchemy_never_escapes_the_database_adapter(path: Path) -> None:
-    """The ORM is confined to one package.
+    """The ORM is confined to the database package and the repositories.
 
     If SQLAlchemy can be imported anywhere else, a mapped object eventually
     reaches domain policy, and a lazy load fires outside a session in
@@ -160,18 +182,18 @@ def test_no_package_path_can_import_or_deserialize_package_content(path: Path) -
 # ADR-019: "A boundary defended only by review is a boundary already lost."
 # --------------------------------------------------------------------------
 
-IDENTITY_HOME = SOURCE / "domain" / "identity"
+IDENTITY_HOME = FEATURES / "identity" / "domain"
 
 #: The credential lives in the API layer and the identity use cases. Nothing
 #: below may import the machinery of proving who someone is -- an application
 #: service that can hash a secret is one refactor away from verifying one.
-CREDENTIAL_MODULES = ("forgeml.domain.identity.credentials",)
+CREDENTIAL_MODULES = ("forgeml.features.identity.domain.credentials",)
 
 
 @pytest.mark.parametrize(
     "path",
-    sorted((SOURCE / "domain").rglob("*.py")),
-    ids=lambda path: path.name,
+    _files(DOMAIN),
+    ids=lambda path: str(path.relative_to(SOURCE)),
 )
 def test_the_identity_domain_is_the_only_domain_that_knows_about_credentials(
     path: Path,
@@ -191,8 +213,7 @@ def test_the_identity_domain_is_the_only_domain_that_knows_about_credentials(
 
 @pytest.mark.parametrize(
     "path",
-    sorted((SOURCE / "application").rglob("*.py"))
-    + sorted((SOURCE / "domain").rglob("*.py")),
+    _files((*USE_CASES, *DOMAIN)),
     ids=lambda path: str(path.relative_to(SOURCE)),
 )
 def test_no_transport_credential_type_crosses_below_the_api(path: Path) -> None:
@@ -204,18 +225,12 @@ def test_no_transport_credential_type_crosses_below_the_api(path: Path) -> None:
     imported here, authentication has started leaking downward.
     """
 
-    forbidden = (
-        "starlette",
-        "fastapi",
-        "forgeml.api",
-        "forgeml.core.principal",
-    )
-
-    assert _violations(path, forbidden) == set()
+    assert _violations(path, ("starlette", "fastapi")) == set()
+    assert _layer_imports(path, API) == set()
 
 
 def test_the_principal_context_is_read_only_inside_the_api_layer() -> None:
-    """`core.principal` is a transport detail with exactly one consumer.
+    """`request_identity` is a transport detail with exactly one consumer.
 
     Services take a Principal as an argument. If anything outside the API layer
     reads the contextvar instead, the dependency becomes invisible: the service
@@ -225,15 +240,15 @@ def test_the_principal_context_is_read_only_inside_the_api_layer() -> None:
     readers = {
         path.relative_to(SOURCE).as_posix()
         for path in SOURCE.rglob("*.py")
-        if "forgeml.core.principal" in _imports(path)
+        if "forgeml.features.identity.api.request_identity" in _imports(path)
     }
 
-    assert readers == {"api/authentication.py"}
+    assert readers == {"features/identity/api/authentication.py"}
 
 
 #: The authorization guard's own definition. It takes a principal and does not
 #: call itself, which is the one correct exception to the rule below.
-GUARD = SOURCE / "application" / "identity" / "authorization.py"
+GUARD = FEATURES / "identity" / "use_cases" / "authorization.py"
 
 
 def _required_principal(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
@@ -268,7 +283,7 @@ def test_every_use_case_taking_a_principal_authorizes_it() -> None:
     """
 
     unguarded: set[str] = set()
-    for path in (SOURCE / "application").rglob("*.py"):
+    for path in _files(USE_CASES):
         if path == GUARD:
             continue  # the guard itself takes a principal and *is* the check
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -297,7 +312,7 @@ def test_authorization_happens_before_the_repository_is_touched() -> None:
     """
 
     late: set[str] = set()
-    for path in (SOURCE / "application").rglob("*.py"):
+    for path in _files(USE_CASES):
         if path == GUARD:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))

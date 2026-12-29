@@ -11,8 +11,8 @@ import pytest
 
 from forgeml.core.config import PackageLimits
 from forgeml.core.errors import AppError
-from forgeml.domain.package.models import ArchiveUnreadable, Finding
-from forgeml.infrastructure.package.zip_archive import ZipArchiveReader
+from forgeml.features.packages.adapters.zip_archive import ZipArchiveReader
+from forgeml.features.packages.domain.models import ArchiveUnreadable, Finding
 from tests.packages import DEFAULT_FILES, ENTRYPOINT_SOURCE, build_forge, symlink_member
 
 LIMITS = PackageLimits()

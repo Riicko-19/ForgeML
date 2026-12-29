@@ -10,9 +10,9 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
-from forgeml.api import error_handlers
 from forgeml.core.correlation import reset_request_id, set_request_id
 from forgeml.core.errors import AppError, ErrorCategory
+from forgeml.shared.api import error_handlers
 
 Handler = Callable[[Request, Exception], Coroutine[Any, Any, JSONResponse]]
 

@@ -22,6 +22,10 @@ PY           ?= $(CURDIR)/$(VENV)/bin/python
 export FORGEML_ENVIRONMENT  ?= development
 export FORGEML_DATABASE_URL ?= postgresql+psycopg://forgeml:forgeml@127.0.0.1:$(PG_PORT)/forgeml
 
+# The tests erase tables, so they never get the development database. The suite
+# creates this one on first use, and refuses any name not ending in `_test`.
+test verify: export FORGEML_DATABASE_URL = postgresql+psycopg://forgeml:forgeml@127.0.0.1:$(PG_PORT)/forgeml_test
+
 .DEFAULT_GOAL := help
 .PHONY: help setup db db-stop migrate run key test lint verify example clean
 
@@ -41,7 +45,7 @@ setup: ## Create the venv (Python 3.11) and install locked dependencies
 db: ## Start PostgreSQL 16 in Docker (ADR-009; SQLite is not supported)
 	@docker start $(PG_CONTAINER) 2>/dev/null || docker run -d --name $(PG_CONTAINER) \
 		-e POSTGRES_USER=forgeml -e POSTGRES_PASSWORD=forgeml -e POSTGRES_DB=forgeml \
-		-p $(PG_PORT):5432 postgres:16
+		-p 127.0.0.1:$(PG_PORT):5432 postgres:16
 	@printf "waiting for postgres"
 	@until docker exec $(PG_CONTAINER) pg_isready -U forgeml >/dev/null 2>&1; do printf "."; sleep 0.5; done
 	@echo " ready on 127.0.0.1:$(PG_PORT)"

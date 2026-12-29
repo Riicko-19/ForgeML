@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from forgeml.domain.package.models import ManifestV1
+from forgeml.features.packages.domain.models import ManifestV1
 from tests.packages import VALID_MANIFEST, manifest
 
 

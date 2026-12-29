@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from forgeml.domain.identity.models import (
+from forgeml.features.identity.domain.models import (
     ROLE_PERMISSIONS,
     ActorType,
     ApiKey,

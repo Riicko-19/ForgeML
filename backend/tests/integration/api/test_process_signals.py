@@ -11,7 +11,7 @@ import time
 
 import httpx
 
-from tests.integration.api.conftest import database_url
+from tests.database import database_url
 
 
 def _available_loopback_port() -> int:

@@ -6,7 +6,7 @@ import hashlib
 
 import pytest
 
-from forgeml.domain.identity import credentials
+from forgeml.features.identity.domain import credentials
 
 
 def test_a_generated_token_parses_back_to_its_parts() -> None:

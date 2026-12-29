@@ -17,11 +17,19 @@ from typing import Any
 
 import pytest
 
-from forgeml.application.package.validate_package import PackageValidationService
 from forgeml.core.config import PackageLimits
-from forgeml.domain.package.models import Finding, PackageValidation, ValidationState
-from forgeml.infrastructure.package.zip_archive import ZipArchiveReader
-from forgeml.infrastructure.storage.artifact_store import FilesystemArtifactStore
+from forgeml.features.packages.adapters.filesystem_artifact_store import (
+    FilesystemArtifactStore,
+)
+from forgeml.features.packages.adapters.zip_archive import ZipArchiveReader
+from forgeml.features.packages.domain.models import (
+    Finding,
+    PackageValidation,
+    ValidationState,
+)
+from forgeml.features.packages.use_cases.validate_package import (
+    PackageValidationService,
+)
 from tests.packages import (
     DEFAULT_FILES,
     ENTRYPOINT_SOURCE,

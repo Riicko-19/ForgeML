@@ -9,11 +9,9 @@ from uuid import UUID
 import httpx
 from fastapi import FastAPI
 
-from forgeml.api.authentication import AuthenticationMiddleware
-from forgeml.application.identity.services import ApiKeyAdministration, ApiKeyVerifier
-from forgeml.application.unit_of_work import UnitOfWork
 from forgeml.core.config import AppSettings
-from forgeml.domain.identity.models import (
+from forgeml.features.identity.api.authentication import AuthenticationMiddleware
+from forgeml.features.identity.domain.models import (
     ROLE_PERMISSIONS,
     ActorType,
     AuthenticationContext,
@@ -21,6 +19,11 @@ from forgeml.domain.identity.models import (
     Principal,
     Role,
 )
+from forgeml.features.identity.use_cases.api_keys import (
+    ApiKeyAdministration,
+    ApiKeyVerifier,
+)
+from forgeml.shared.interfaces.unit_of_work import UnitOfWork
 
 Headers = Mapping[str, str] | Sequence[tuple[str, str]] | None
 

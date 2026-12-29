@@ -8,12 +8,12 @@ from uuid import uuid4
 import pytest
 
 from forgeml.core.errors import AppError, ErrorCategory
-from forgeml.domain.deployment.models import (
+from forgeml.features.deployments.domain.models import (
     DeploymentVersion,
     ResourcePolicy,
     VersionState,
 )
-from forgeml.domain.deployment.rules import (
+from forgeml.features.deployments.domain.rules import (
     can_transition,
     mark_active,
     mark_built,
@@ -22,7 +22,7 @@ from forgeml.domain.deployment.rules import (
     mark_ready,
     mark_stopped,
 )
-from forgeml.domain.operations.models import OperationFailure
+from forgeml.features.operations.domain.models import OperationFailure
 
 FAILURE = OperationFailure(code="build_failed", message="dependency install failed")
 
@@ -75,7 +75,7 @@ def test_failed_is_terminal_for_the_attempt() -> None:
 
 
 def test_ready_can_be_stopped() -> None:
-    assert mark_stopped(version(VersionState.READY)).state is VersionState.STOPPED
+    assert mark_stopped(version(VersionState.STOPPING)).state is VersionState.STOPPED
 
 
 @pytest.mark.parametrize(

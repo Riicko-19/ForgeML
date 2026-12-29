@@ -9,9 +9,9 @@ from __future__ import annotations
 import pytest
 from fastapi.routing import APIRoute
 
-from forgeml.api.authentication import PUBLIC_PATHS
 from forgeml.core.composition import create_application
 from forgeml.core.config import AppSettings
+from forgeml.features.identity.api.authentication import PUBLIC_PATHS
 from tests.support import ASGITestClient, stub_application
 
 UNAUTHENTICATED_CODE = "authentication_required"
@@ -136,7 +136,7 @@ def test_undecodable_header_bytes_are_refused_not_crashed(raw: bytes) -> None:
     as a 500 and, worse, as an unhandled exception on the auth path.
     """
 
-    from forgeml.api.authentication import _presented_token
+    from forgeml.features.identity.api.authentication import _presented_token
 
     scope = {"type": "http", "headers": [(b"authorization", raw)]}
 

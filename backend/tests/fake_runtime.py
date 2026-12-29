@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from forgeml.domain.deployment.models import ResourcePolicy
-from forgeml.domain.deployment.ports import (
+from forgeml.features.deployments.domain.models import ResourcePolicy
+from forgeml.features.deployments.interfaces.runtime_manager import (
     BuiltImage,
     ManagedRuntime,
     RunningContainer,
@@ -20,8 +20,8 @@ from forgeml.domain.deployment.ports import (
     RuntimeStatus,
     RuntimeUnavailable,
 )
-from forgeml.domain.operations.models import OperationFailure
-from forgeml.domain.package.generator import GeneratedBuildContext
+from forgeml.features.operations.domain.models import OperationFailure
+from forgeml.features.packages.domain.generator import GeneratedBuildContext
 
 
 class FakeRuntimeManager:

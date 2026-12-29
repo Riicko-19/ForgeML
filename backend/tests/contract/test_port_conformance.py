@@ -7,7 +7,6 @@ with the database fails here rather than in production.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -18,36 +17,36 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, create_engine, text
 
-from forgeml.application.unit_of_work import UnitOfWork
 from forgeml.core.errors import AppError, ErrorCategory, ErrorDetail
-from forgeml.domain.audit.models import ActorType, AuditEvent
-from forgeml.domain.deployment.models import (
+from forgeml.features.audit.domain.models import ActorType, AuditEvent
+from forgeml.features.deployments.domain.models import (
     DeploymentVersion,
     DesiredState,
     ResourcePolicy,
     VersionState,
 )
-from forgeml.domain.deployment.rules import mark_built
-from forgeml.domain.identity.models import ROLE_PERMISSIONS, ApiKey, Role
-from forgeml.domain.operations.models import (
+from forgeml.features.deployments.domain.rules import mark_built
+from forgeml.features.identity.domain.models import ROLE_PERMISSIONS, ApiKey, Role
+from forgeml.features.operations.domain.models import (
     MAX_ATTEMPTS,
     OperationFailure,
     OperationState,
     OperationType,
 )
-from forgeml.domain.package.analyzer import analyze
-from forgeml.domain.package.models import (
+from forgeml.features.packages.domain.analyzer import analyze
+from forgeml.features.packages.domain.models import (
     ManifestV1,
     PackageState,
     PackageValidation,
     ValidationState,
 )
-from forgeml.infrastructure.database.engine import create_session_factory
-from forgeml.infrastructure.database.unit_of_work import SqlAlchemyUnitOfWork
+from forgeml.shared.database.engine import create_session_factory
+from forgeml.shared.database.unit_of_work import SqlAlchemyUnitOfWork
+from forgeml.shared.interfaces.unit_of_work import UnitOfWork
+from tests.database import database_url
 from tests.fakes import InMemoryUnitOfWork
 from tests.packages import VALID_MANIFEST
 
-DEFAULT_URL = "postgresql+psycopg://forgeml:forgeml@127.0.0.1:55432/forgeml"
 TABLES = (
     "api_keys",
     "audit_events",
@@ -64,7 +63,7 @@ VALIDATE = OperationType.PACKAGE_VALIDATE
 
 @pytest.fixture(scope="session")
 def postgres_engine() -> Iterator[Engine]:
-    url = os.environ.get("FORGEML_TEST_DATABASE_URL", DEFAULT_URL)
+    url = database_url()
     engine = create_engine(url, future=True)
     config = Config("alembic.ini")
     config.set_main_option("sqlalchemy.url", url)

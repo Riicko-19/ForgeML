@@ -64,8 +64,8 @@ What it enforces:
 | Coverage | `coverage` | ≥ 95% branch |
 
 Some integration tests need Docker and skip without it. If you touched
-`infrastructure/runtime`, make sure Docker is running so those tests actually
-execute — a silent skip is not a pass.
+`features/deployments/adapters`, make sure Docker is running so those tests
+actually execute — a silent skip is not a pass.
 
 ---
 
@@ -75,16 +75,16 @@ These are enforced by `backend/tests/architecture/test_dependency_direction.py`,
 which parses every module's imports. They fail the build, not the review.
 
 ```
-api  →  application  →  domain
-             ↓
-          ports  ←  infrastructure (adapters)
+api  →  use_cases  →  domain
+            ↓
+        interfaces  ←  adapters
 ```
 
 - **The domain is pure.** No FastAPI, no SQLAlchemy, no Docker, no `zipfile`, no
   `pathlib`, no `os`. Domain code is policy over values, and it must stay
   decidable without I/O.
-- **SQLAlchemy never leaves `infrastructure/database`.** If a mapped object
-  escapes, a lazy load eventually fires outside a session in production.
+- **SQLAlchemy stays in `shared/database` and each feature's
+  `adapters/repository.py`.** If a mapped object escapes, a lazy load eventually fires outside a session in production.
 - **The API layer never touches a provider.** It maps transport to commands.
 - **No package-validation path may import or execute package content.** No
   `importlib`, `pickle`, `subprocess`, `eval`, or `exec` anywhere near a `.forge`

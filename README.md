@@ -20,7 +20,7 @@
 
 <div align="center">
 
-| **846** | **98%** | **27** | **8 / 11** |
+| **800+** | **98%** | **27** | **8 / 11** |
 |:--:|:--:|:--:|:--:|
 | automated tests | branch coverage | decision records | modules built |
 
@@ -36,7 +36,7 @@
 
 ForgeML explores what a model-deployment platform looks like when it is built from first principles — Clean/Hexagonal architecture, immutable and content-addressed artifacts, explicit contracts, deterministic builds, and repository-driven engineering — rather than assembled from convenience.
 
-The goal is not to compete with Kubernetes. The goal is a production-quality deployment path for **trusted inference models on a single server**, engineered with uncompromising discipline: every boundary is a port, every long action is a durable operation, every decision is written down, and every module is frozen behind passing CI before the next one depends on it.
+The goal is not to compete with Kubernetes. The goal is a clear, dependable deployment path for **trusted inference models on a single server**: every boundary is a port, every long action is a durable operation, every decision is written down, and every module is frozen behind passing CI before the next one depends on it.
 
 > **What ForgeML is** — a clean, self-hosted path from a packaged model to a versioned, observable prediction API.
 > **What it is not** — a training platform, an experiment tracker, or a multi-tenant orchestrator. It does one thing and refuses to sprawl.
@@ -54,7 +54,7 @@ Serving a model behind a reliable endpoint is the same work every time, and it i
 | Hand-roll input validation | Enforced against the model's declared JSON Schema |
 | Wire health checks and resource limits | Built into every runtime, verified on start |
 | Invent a versioning and rollback scheme | One active version; activate or roll back atomically |
-| Hope the build is reproducible | Content-addressed identity; identical inputs, identical image |
+| Hope the build is reproducible | Content-addressed identity; identical inputs, identical build files |
 | Bolt on an audit trail later | Append-only audit and durable operations from day one |
 
 ForgeML turns that repeated, under-hardened plumbing into a **contract**. A model becomes a `.forge` package; a package becomes an immutable image; an image becomes an isolated runtime; a runtime becomes one stable route with a documented lifecycle. Deterministic, auditable, reversible — at every step.
@@ -103,6 +103,7 @@ curl -X POST http://127.0.0.1:8000/v1/deployments \
 # 3) Build + run a version, then 4) activate it as the route target
 curl -X POST http://127.0.0.1:8000/v1/deployments/<id>/versions \
   -H "Authorization: Bearer $FORGE_TOKEN" \
+  -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" -d '{"package_id":"<package_id>"}'
 curl -X POST http://127.0.0.1:8000/v1/deployments/<id>/versions/<version_id>/activate \
   -H "Authorization: Bearer $FORGE_TOKEN" \
@@ -113,10 +114,10 @@ The endpoint your clients then call:
 
 ```http
 POST /v1/deployments/scorer/predict
-{ "value": 21 }              →  200  { "score": 21.0 }
+{ "value": 21 }              →  200  { "score": 42.0 }
 ```
 
-> Prediction forwarding reaches the model on ForgeML's internal Docker network, so in production the control plane shares that network with the runtimes (ADR-010). Upload, build, deploy, and activation run directly on the host. `make help` lists every task; the [Postman collection](docs/postman/) has the full API wired up with assertions.
+> ForgeML reaches each model container by its address on an internal Docker network. That works on Linux, including WSL, with `make run`. On Docker Desktop the host cannot reach container addresses, so ForgeML itself has to run in a container on that network (ADR-010). `make help` lists every task; the [Postman collection](docs/postman/) has the full API wired up with assertions.
 
 ---
 
@@ -178,11 +179,11 @@ Each row is a property the codebase enforces, with the decision record that gove
 | Guarantee | How it holds |
 | --- | --- |
 | **Validation never runs your code** | The validator parses and schema-checks the archive; an architecture test fails the build if any validation path so much as imports `pickle`. |
-| **Immutable, content-addressed artifacts** | A package is identified by the SHA-256 of its bytes; a build's identity folds in its inputs. Duplicate uploads are idempotent; identical inputs produce an identical image. *(ADR-003)* |
-| **Crash-safe by construction** | Every long action — validate, build, start, activate, reconcile — is a durable, idempotent operation with a terminal state and startup recovery. No double-execution window. *(ADR-006 / ADR-016)* |
+| **Immutable, content-addressed artifacts** | A package is identified by the SHA-256 of its bytes; a build's identity folds in its inputs. Duplicate uploads are idempotent; identical inputs produce identical build files. The base image tag and indirect dependencies are not pinned, so the finished image can still differ. *(ADR-003)* |
+| **Crash-safe by construction** | Every long action — validate, build, start, activate, reconcile — is a durable, idempotent operation. After a crash, startup fails half-finished versions and makes the operation claimable again; repeating the request with the same key runs it. No background worker resumes it on its own. *(ADR-006 / ADR-016)* |
 | **One active version, atomic switch** | Activation health-checks the candidate, then swaps the route under a row lock: the previous version steps down and the new one takes over, or neither does. Rollback is activating a prior version. *(ADR-005)* |
 | **Hardened runtimes** | Non-root, read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, CPU/memory/PID limits, an egress-free internal network, and no Docker socket — asserted against a live `docker inspect`. *(ADR-001)* |
-| **Desired vs. observed state** | Metadata is intent; Docker is observation. Reconciliation records and heals drift through documented actions — Docker is never treated as a database. *(ADR-004)* |
+| **Desired vs. observed state** | Metadata is intent; Docker is observation. Reconciliation records drift in the audit log for an operator to act on; it repairs nothing itself. *(ADR-004)* |
 | **Nothing hidden** | Append-only audit log, server-owned request IDs, a single error envelope, and errors that never leak host paths, traces, or raw provider output. |
 
 ---
@@ -207,7 +208,7 @@ A package remains a trusted administrative artifact — **not** a file accepted 
 
 | Path | What lives here |
 | --- | --- |
-| [`backend/src/forgeml/`](backend/src/forgeml/) | The control plane — `api` · `application` · `domain` · `core` · `infrastructure` |
+| [`backend/src/forgeml/`](backend/src/forgeml/) | The control plane, one folder per feature — start with the [code map](backend/CODE_MAP.md) |
 | [`backend/tests/`](backend/tests/) | Unit · contract · integration · architecture tests |
 | [`ForgeML_Engineering_Kit_Phase0/docs/`](ForgeML_Engineering_Kit_Phase0/docs/) | Architecture, ADRs, and per-module design documents |
 | [`.forgeos/`](.forgeos/) | The engineering operating system — governance, roles, workflows, templates |
@@ -245,13 +246,13 @@ Epics 1 and 2 ran ahead of Phase 8 by dependency, not by reordering: monitoring 
 
 This repository treats its own process as a product.
 
-- **One checkpoint, everywhere.** `make verify` runs the exact gates CI runs — format (`black`), lint (`ruff`), types (`mypy --strict`), the full test suite, contract tests, a locked build, and an installed-wheel smoke test — on Python 3.11 against a real PostgreSQL 16. Green locally means green in CI.
-- **594 tests, 97% branch coverage**, spanning unit, contract (run against real adapters *and* their fakes), integration (real PostgreSQL, disposable Docker), end-to-end, and architecture (dependency-direction) tests.
-- **Decisions are written down.** 17 Architecture Decision Records capture the *why*, with rejected alternatives, so they are not re-litigated.
+- **One checkpoint, everywhere.** `make verify` runs the exact gates CI runs — format (`black`), lint (`ruff`), types (`mypy --strict`), and the full test suite with coverage — on Python 3.11 against a real PostgreSQL 16. Green locally means green in CI.
+- **800+ tests, 98% branch coverage**, spanning unit, contract (run against real adapters *and* their fakes), integration (real PostgreSQL, disposable Docker), end-to-end, and architecture (dependency-direction) tests.
+- **Decisions are written down.** 27 Architecture Decision Records capture the *why*, with rejected alternatives, so they are not re-litigated.
 - **[`.forgeos/`](.forgeos/)** — a repository-first engineering operating system: governance, roles, workflows, and templates, so any contributor can clone the repo and contribute correctly without prior context.
 
 ```bash
-make test    # full suite (needs `make db`)
+make test    # full suite (needs `make db`); uses its own forgeml_test database
 make lint    # black + ruff + mypy --strict (rewrites); `make verify` only checks
 ```
 
@@ -268,7 +269,7 @@ ForgeML is not an alternative to these projects — it targets a different point
 | **TorchServe** | Framework-specific, high-throughput serving tuned for PyTorch |
 | **ForgeML** | One trusted server, deterministic builds, explicit lifecycle contracts, and an architecture engineered to be understood and audited |
 
-ForgeML's philosophy is narrow on purpose: **single server, deterministic, explicit contracts, architecture-first.** It is a production-quality control plane *and* a study in disciplined engineering — valuable to run, and valuable to read.
+ForgeML's philosophy is narrow on purpose: **single server, deterministic, explicit contracts, architecture-first.** It is a working single-server control plane and a study in careful engineering, not a finished production platform.
 
 ---
 
